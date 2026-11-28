@@ -1,0 +1,8 @@
+.lake/
+build/
+runner/target/
+*.olean
+*.ilean
+*.c
+*.o
+.DS_Store

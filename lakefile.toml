@@ -1,0 +1,16 @@
+name = "helium"
+version = "0.1.0"
+defaultTargets = ["helium"]
+
+[[lean_lib]]
+name = "Helium"
+
+[[lean_lib]]
+name = "Contracts"
+srcDir = "contracts"
+globs = ["Contracts", "Counter.*"]
+
+[[lean_exe]]
+name = "helium"
+root = "Main"
+supportInterpreter = true
