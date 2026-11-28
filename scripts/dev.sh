@@ -27,3 +27,8 @@ echo "  3) add(41) -> expect 42 (0x2a)"
 
 echo "  4) get() -> expect 42 (0x2a)"
 "$RUNNER" build/counter.wasm --state "$STATE_FILE" --calldata 0x6d4ce63c
+
+echo "==> Running Phase 2 differential fuzz suite (VaultMath + AmmMath)..."
+"$RUNNER" build/vault_math.wasm --check-only
+"$RUNNER" build/amm_math.wasm --check-only
+cargo test --manifest-path runner/Cargo.toml --release --test phase2_fuzz -- --nocapture

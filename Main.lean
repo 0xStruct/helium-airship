@@ -8,12 +8,40 @@ open Helium.Emit
 open Helium.Stylus
 open Helium.Lower
 
-/-- Build `user_entrypoint(argsLen: i32) -> i32` for `Counter` using LCNF-compiled
-    `stepInc` (funcIdx = standardImports.length) and `stepAdd` (funcIdx = standardImports.length + 1). -/
+/-- Build a generic stateless Solidity ABI `user_entrypoint(argsLen: i32) -> i32`
+    dispatching `(selector, numU64Args, funcIdx)` to compiled Lean functions returning `i64`. -/
+def buildStatelessDispatcher (routes : List (UInt32 × Nat × Nat)) : FuncDef :=
+  -- Locals: 0=argsLen (param), 1=selector (i32), 2=res (i64)
+  let dispatchBranches := routes.flatMap fun (sel, nArgs, fnIdx) =>
+    let minLen := 4 + nArgs * 32
+    let loadArgs := (List.range nArgs).flatMap fun i =>
+      emitLoadBeU64 (MemMap.calldataBase + 4 + i * 32) 24
+    let callAndReturn :=
+      [.localGet 0, .i32Const minLen.toUInt32, .i32LtU, .ifElse .empty [.i32Const 1, .ret] []]
+      ++ loadArgs
+      ++ [.call fnIdx, .localSet 2]
+      ++ emitStoreBeU256FromI64 MemMap.returnBase 2 [.localGet 2]
+      ++ [ .i32Const MemMap.returnBase.toUInt32,
+           .i32Const 32,
+           .call HookIdx.writeResult,
+           .i32Const 0,
+           .ret ]
+    [ .localGet 1, .i32Const sel, .i32Eq, .ifElse .empty callAndReturn [] ]
+
+  let body : List Instr := [
+    .localGet 0, .i32Const 4, .i32LtU, .ifElse .empty [.i32Const 1, .ret] [],
+    .i32Const MemMap.calldataBase.toUInt32,
+    .call HookIdx.readArgs
+  ] ++ emitLoadSelector ++ [.localSet 1] ++ dispatchBranches ++ [.i32Const 1]
+
+  { name := "user_entrypoint"
+    sig := { params := [.i32], results := [.i32] }
+    locals := [.i32, .i64]
+    body := body }
+
+/-- Build `user_entrypoint(argsLen: i32) -> i32` for `Counter`. -/
 def buildCounterEntrypoint (incIdx addIdx : Nat) : FuncDef :=
-  -- Locals: 0=argsLen (param), 1=selector (i32), 2=curVal (i64), 3=newVal (i64)
   let loadSlot0 : List Instr := [
-    -- Zero 32-byte key at slotKeyPtr (slot 0)
     .i32Const MemMap.slotKeyPtr.toUInt32, .i64Const 0, .i64Store 3 0,
     .i32Const MemMap.slotKeyPtr.toUInt32, .i64Const 0, .i64Store 3 8,
     .i32Const MemMap.slotKeyPtr.toUInt32, .i64Const 0, .i64Store 3 16,
@@ -48,22 +76,13 @@ def buildCounterEntrypoint (incIdx addIdx : Nat) : FuncDef :=
     ]
 
   let body : List Instr := [
-    -- Require calldata >= 4 bytes
-    .localGet 0,
-    .i32Const 4,
-    .i32LtU,
-    .ifElse .empty [.i32Const 1, .ret] [],
-    -- Read calldata into calldataBase
+    .localGet 0, .i32Const 4, .i32LtU, .ifElse .empty [.i32Const 1, .ret] [],
     .i32Const MemMap.calldataBase.toUInt32,
     .call HookIdx.readArgs
   ] ++ emitLoadSelector ++ [.localSet 1] ++ loadSlot0 ++ [
-    -- get(): 0x6d4ce63c
-    .localGet 1, .i32Const 0x6d4ce63c, .i32Eq,
-    .ifElse .empty returnCurVal [],
-    -- increment(): 0xd09de08a
+    .localGet 1, .i32Const 0x6d4ce63c, .i32Eq, .ifElse .empty returnCurVal [],
     .localGet 1, .i32Const 0xd09de08a, .i32Eq,
     .ifElse .empty ([.localGet 2, .call incIdx, .localSet 3] ++ storeAndReturnNewVal) [],
-    -- add(uint256): 0x1003e2d2
     .localGet 1, .i32Const 0x1003e2d2, .i32Eq,
     .ifElse .empty (
       [.localGet 0, .i32Const 36, .i32LtU, .ifElse .empty [.i32Const 1, .ret] [],
@@ -72,7 +91,6 @@ def buildCounterEntrypoint (incIdx addIdx : Nat) : FuncDef :=
       ++ [.call addIdx, .localSet 3]
       ++ storeAndReturnNewVal
     ) [],
-    -- Unknown selector -> revert (status 1)
     .i32Const 1
   ]
 
@@ -81,41 +99,89 @@ def buildCounterEntrypoint (incIdx addIdx : Nat) : FuncDef :=
     locals := [.i32, .i64, .i64]
     body := body }
 
-def main (args : List String) : IO UInt32 := do
-  let outDir := args.headD "build"
-  IO.FS.createDirAll outDir
-
-  initSearchPath (← findSysroot)
-  let env ← importModules #[{ module := `Counter.Counter }] {}
-
-  let baseIdx := standardImports.length
-  let incFn ← match ← compileNamedDef env ``Contracts.Counter.stepInc with
-    | .ok f => pure f
-    | .error e => IO.eprintln s!"Error compiling stepInc: {e}"; return 1
-  let addFn ← match ← compileNamedDef env ``Contracts.Counter.stepAdd with
-    | .ok f => pure f
-    | .error e => IO.eprintln s!"Error compiling stepAdd: {e}"; return 1
-
-  let entryFn := buildCounterEntrypoint baseIdx (baseIdx + 1)
-  let entryIdx := baseIdx + 2
-
+private def emitContractModule (outDir wasmName solIface solName : String)
+    (imports : List ImportFunc) (funcs : List FuncDef) (entryIdx : Nat)
+    (methods : List AbiMethod) : IO Unit := do
   let mod : WasmModule := {
-    imports := standardImports
-    funcs := [incFn, addFn, entryFn]
+    imports := imports
+    funcs := funcs
     memoryPages := 1
     exports := [
       { name := "user_entrypoint", desc := .func entryIdx },
       { name := "memory", desc := .memory 0 }
     ]
   }
-
   let wasmBytes := emitWasm mod
-  let wasmPath := s!"{outDir}/counter.wasm"
-  IO.FS.writeBinFile wasmPath wasmBytes
+  IO.FS.writeBinFile s!"{outDir}/{wasmName}" wasmBytes
+  IO.FS.writeFile s!"{outDir}/{solName}" (generateSolInterface solIface methods)
+  IO.println s!"Emitted {outDir}/{wasmName} ({wasmBytes.size} bytes) and {outDir}/{solName}"
 
-  let solText := generateSolInterface "ICounter" Contracts.Counter.abiMethods
-  let solPath := s!"{outDir}/ICounter.sol"
-  IO.FS.writeFile solPath solText
+def main (args : List String) : IO UInt32 := do
+  let outDir := args.headD "build"
+  IO.FS.createDirAll outDir
 
-  IO.println s!"Emitted {wasmPath} ({wasmBytes.size} bytes) and {solPath}"
+  initSearchPath (← findSysroot)
+  let env ← importModules #[
+    { module := `Counter.Counter },
+    { module := `MathCoprocessor.VaultMath },
+    { module := `MathCoprocessor.AmmMath }
+  ] {}
+
+  let baseIdx := standardImports.length
+
+  -- 1. Counter
+  let (counterFns, _) ← match ← compileModuleDefs env [
+    ``Contracts.Counter.stepInc, ``Contracts.Counter.stepAdd
+  ] baseIdx with
+    | .ok r => pure r
+    | .error e => IO.eprintln s!"Counter compile error: {e}"; return 1
+  let counterEntry := buildCounterEntrypoint baseIdx (baseIdx + 1)
+  emitContractModule outDir "counter.wasm" "ICounter" "ICounter.sol"
+    standardImports (counterFns ++ [counterEntry]) (baseIdx + 2) Contracts.Counter.abiMethods
+
+  -- 2. VaultMath (ERC-4626)
+  let vaultDeps := [
+    ``Helium.Math.mul64Hi,
+    ``Helium.Math.mul64Lo,
+    ``Helium.Math.div128Step,
+    ``Helium.Math.div128By64,
+    ``Helium.Math.mulDivDown,
+    ``Helium.Math.mulDivUp,
+    ``Contracts.MathCoprocessor.VaultMath.convertToShares,
+    ``Contracts.MathCoprocessor.VaultMath.convertToAssets,
+    ``Contracts.MathCoprocessor.VaultMath.previewMint,
+    ``Contracts.MathCoprocessor.VaultMath.previewWithdraw
+  ]
+  let (vaultFns, vaultTbl) ← match ← compileModuleDefs env vaultDeps baseIdx with
+    | .ok r => pure r
+    | .error e => IO.eprintln s!"VaultMath compile error: {e}"; return 1
+  let vaultEntry := buildStatelessDispatcher [
+    (0x07a2d13a, 3, vaultTbl.get! ``Contracts.MathCoprocessor.VaultMath.convertToShares),
+    (0x679aefce, 3, vaultTbl.get! ``Contracts.MathCoprocessor.VaultMath.convertToAssets),
+    (0xb3d7f6b9, 3, vaultTbl.get! ``Contracts.MathCoprocessor.VaultMath.previewMint),
+    (0x0a28a477, 3, vaultTbl.get! ``Contracts.MathCoprocessor.VaultMath.previewWithdraw)
+  ]
+  emitContractModule outDir "vault_math.wasm" "IVerifiedVaultMath" "IVerifiedVaultMath.sol"
+    standardImports (vaultFns ++ [vaultEntry]) (baseIdx + vaultFns.length) Contracts.MathCoprocessor.VaultMath.abiMethods
+
+  -- 3. AmmMath (Constant-Product)
+  let ammDeps := [
+    ``Helium.Math.mul64Hi,
+    ``Helium.Math.mul64Lo,
+    ``Helium.Math.div128Step,
+    ``Helium.Math.div128By64,
+    ``Helium.Math.mulDivDown,
+    ``Contracts.MathCoprocessor.AmmMath.getAmountOut,
+    ``Contracts.MathCoprocessor.AmmMath.getAmountIn
+  ]
+  let (ammFns, ammTbl) ← match ← compileModuleDefs env ammDeps baseIdx with
+    | .ok r => pure r
+    | .error e => IO.eprintln s!"AmmMath compile error: {e}"; return 1
+  let ammEntry := buildStatelessDispatcher [
+    (0x054d50d4, 4, ammTbl.get! ``Contracts.MathCoprocessor.AmmMath.getAmountOut),
+    (0x85f8c259, 4, ammTbl.get! ``Contracts.MathCoprocessor.AmmMath.getAmountIn)
+  ]
+  emitContractModule outDir "amm_math.wasm" "IVerifiedAmmMath" "IVerifiedAmmMath.sol"
+    standardImports (ammFns ++ [ammEntry]) (baseIdx + ammFns.length) Contracts.MathCoprocessor.AmmMath.abiMethods
+
   return 0
