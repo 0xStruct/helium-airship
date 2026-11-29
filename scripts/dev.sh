@@ -32,3 +32,7 @@ echo "==> Running Phase 2 differential fuzz suite (VaultMath + AmmMath)..."
 "$RUNNER" build/vault_math.wasm --check-only
 "$RUNNER" build/amm_math.wasm --check-only
 cargo test --manifest-path runner/Cargo.toml --release --test phase2_fuzz -- --nocapture
+
+echo "==> Running Phase 3 CircuitBreaker adversarial trace..."
+"$RUNNER" build/circuit_breaker.wasm --check-only
+cargo test --manifest-path runner/Cargo.toml --release --test phase3_circuit_breaker -- --nocapture

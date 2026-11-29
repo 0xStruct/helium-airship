@@ -124,7 +124,9 @@ def main (args : List String) : IO UInt32 := do
   let env ← importModules #[
     { module := `Counter.Counter },
     { module := `MathCoprocessor.VaultMath },
-    { module := `MathCoprocessor.AmmMath }
+    { module := `MathCoprocessor.AmmMath },
+    { module := `CircuitBreaker.State },
+    { module := `CircuitBreaker.WasmBuilder }
   ] {}
 
   let baseIdx := standardImports.length
@@ -183,5 +185,10 @@ def main (args : List String) : IO UInt32 := do
   ]
   emitContractModule outDir "amm_math.wasm" "IVerifiedAmmMath" "IVerifiedAmmMath.sol"
     standardImports (ammFns ++ [ammEntry]) (baseIdx + ammFns.length) Contracts.MathCoprocessor.AmmMath.abiMethods
+
+  -- 4. CircuitBreaker
+  let breakerEntry := Contracts.CircuitBreaker.buildCircuitBreakerEntrypoint
+  emitContractModule outDir "circuit_breaker.wasm" "ICircuitBreaker" "ICircuitBreaker.sol"
+    standardImports [breakerEntry] baseIdx Contracts.CircuitBreaker.abiMethods
 
   return 0
