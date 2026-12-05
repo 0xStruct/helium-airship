@@ -9,3 +9,5 @@ benchmarks/rust_baseline/target/
 .DS_Store
 .env
 .env.*
+.vercel/
+docs-internal/
