@@ -10,37 +10,41 @@ Write your protocol math, risk engine, bridge guardrail, or cryptographic precom
 - **CosmWasm v8** (`allocate`/`deallocate`/`interface_version_8`)
 - **Pure / Browser WASM** (`helium_pure.wasm`, 0 imports + TypeScript `.d.ts` for bit-exact frontend ↔ on-chain parity)
 
-> **Formal Verification Audit:** **69 kernel-checked Lean 4 theorems · 0 `sorry` · 0 custom axioms** (verified via `scripts/check_axioms.lean`).
+> **Formal Verification Audit:** **92 kernel-checked Lean 4 theorems · 0 `sorry` · 0 custom axioms** (verified via `scripts/check_axioms.lean`).
 
 ---
 
 ## Architecture
 
 ```
-Lean 4 Source + Formal Proofs (69 theorems, 0 sorry)
+Lean 4 Source + Formal Proofs (92 theorems, 0 sorry)
         │
         ├──▶ Lean 4 LCNF → Helium WasmIR (proof/typeclass erasure, loop lowering, static ink bounds)
         │         │
-        │         ├──▶ Arbitrum Stylus (.wasm + .sol + 0xEFF00000 Brotli)
-        │         ├──▶ NEAR Protocol   (.wasm, register + Borsh LE + Promise CPI)
+        │         ├──▶ Arbitrum Stylus / Orbit / Robinhood Chain (.wasm + .sol + 0xEFF00000 Brotli)
+        │         ├──▶ NEAR Protocol   (.wasm, register + Borsh LE + v1.signer MPC Promise CPI)
         │         ├──▶ Stellar Soroban (.wasm, Val-64 + XDR metadata + d._ CPI)
         │         ├──▶ CosmWasm v8     (.wasm)
         │         └──▶ Browser / Solver (`helium_pure.wasm` + `.d.ts`, 0 imports)
         │
-        └──▶ Mechanized IR Semantics (`Helium/Verify/WasmSemantics.lean`)
+        └──▶ Mechanized IR Semantics (`Helium/Verify/WasmSemantics.lean` — 15 BOLD step proofs)
 ```
 
 ---
 
-## Verified Contract & Kit Benchmarks
+## Verified Contract & Airship Benchmarks
 
-| Contract / Kit | Target | Raw WASM | Brotli (24 KB Stylus Limit) | Proven Invariants / Capability |
+| Contract / Airship | Target | Raw WASM | Brotli (24 KB Stylus Limit) | Proven Invariants / Capability |
 | :--- | :--- | :---: | :---: | :--- |
-| **`ed25519_precompile`** (Kit 1) | Stylus | 4,661 B | **1,542 B** (6.3%) | Full 256-bit Curve25519 + `[s]B == R + [h]A` |
-| **`p256_passkey`** (Kit 1) | Stylus | 8,289 B | **2,123 B** (8.6%) | Drop-in RIP-7212 `verifyP256(hash, r, s, qx, qy)` |
+| **`ed25519_precompile`** (Kit 1 RFC 8032) | Stylus | 10,221 B | **3,382 B** (13.8%) | Full RFC 8032 SHA-512 + Curve25519 decompression |
+| **`p256_passkey`** (Kit 1 RIP-7212) | Stylus | 8,289 B | **2,123 B** (8.6%) | Drop-in RIP-7212 `verifyP256(hash, r, s, qx, qy)` |
 | **`perps_risk_engine`** (Kit 2) | Stylus | 5,208 B | **1,363 B** (5.5%) | Asymmetric rounding, liquidation solvency, CLOB matching |
+| **`robinhood_stock_guard`** (Airship 1) | Stylus / Orbit | 4,457 B | **1,176 B** (4.8%) | 1:1 custody mint cap, LULD oracle, LTV & stock-split guards |
+| **`stylus_intent_policy`** (Airship 4) | Stylus / Orbit | 3,803 B | **1,156 B** (4.7%) | Bit-exact NEAR Intents slippage, fee & MPC cap policy |
+| **`near_mpc_guard`** (Airship 4 CPI) | NEAR (`v1.signer`) | 2,305 B | — | Stateful 24h auto-rolling cap, replay guard & `v1.signer` CPI |
+| **`near_intent_policy`** (Airship 4) | NEAR Protocol | 1,770 B | — | NEAR register/Borsh twin of `stylus_intent_policy` |
 | **`stylus_cpi_router`** (Kit 3) | Stylus | 528 B | **294 B** (1.2%) | `call_contract` + `read_return_data` CPI proxy |
-| **`circuit_breaker`** (Kit 3) | Stylus / NEAR / Soroban | 7,651 B / 2,635 B / 1,960 B | **921 B** (3.7%) | Supply cap, rolling window limit, replay protection |
+| **`circuit_breaker`** (Kit 3) | Stylus / NEAR / Soroban / CosmWasm | 7,651 B / 2,635 B / 1,960 B / 2,103 B | **921 B** (3.7%) | Supply cap, rolling window limit, replay protection |
 | **`amm_math`** | Stylus / NEAR / Soroban / Pure | 3,795 B | **1,617 B** (6.6%) | `k' ≥ k`, `amountOut < reserveOut` |
 | **`vault_math`** | Stylus / NEAR / Soroban / Pure | 3,337 B | **1,006 B** (4.1%) | ERC-4626 `redeem(deposit(a)) ≤ a` |
 | **`stableswap_math`** | Stylus / Pure | 3,685 B | **1,576 B** (6.4%) | Bounded 64-iter Newton invariant `getD` |
@@ -48,38 +52,45 @@ Lean 4 Source + Formal Proofs (69 theorems, 0 sorry)
 
 ---
 
-## Live Multi-Chain Testnet Deployments
+## Live Multi-Chain Testnet Deployments (17 Live Contracts)
 
 Full deployment manifest, gas costs, and explorer links are in [DEPLOYMENTS.md](DEPLOYMENTS.md):
 
-- **NEAR Testnet:** `helium-airship-01.testnet` (`near_circuit_breaker.wasm` — deployed in `0.774 Tgas`, live stateful `set_limits` in `1.9 Tgas`)
-- **Stellar Soroban Testnet:**
+- **NEAR Testnet (3 contracts + live MPC threshold signature):**
+  - `helium-airship-01.testnet` (`near_circuit_breaker.wasm` — `0.774 Tgas` deploy, `1.9 Tgas` `set_limits`)
+  - `intent.helium-airship-01.testnet` (`near_intent_policy.wasm` — `1,770 B`, `0.713 Tgas` deploy, live RPC verified)
+  - `mpc.helium-airship-01.testnet` (`near_mpc_guard.wasm` — `2,305 B`, `0.751 Tgas` deploy, live **`v1.signer-prod.testnet`** threshold ECDSA signature TX [`Ax2Y2k1gJ23Y2DiyK2oru3Ggat5Gucri3QpUL83jt2uM`](https://explorer.testnet.near.org/transactions/Ax2Y2k1gJ23Y2DiyK2oru3Ggat5Gucri3QpUL83jt2uM) verified against derived Arbitrum EVM address `0x05b9e8cf899375a3091d217414dfeb776fb78e9a`)
+- **Stellar Soroban Testnet (2 contracts):**
   - `CCCZTSFRBWTYKUHGLGH2V4FC5PCUPMZTCF6IAQ6R4OWHPXRS6QRYYWE5` (`soroban_circuit_breaker.wasm` — live `global_supply() → 0`)
   - `CDI7CY6JTFXW7YQTQR6W2KDMNTLNZH45NCSFRKNBWE27US7W4NLBK73S` (`soroban_math.wasm` — live `get_amount_out(1000, 100000, 100000, 30) → 987`)
-- **Arbitrum Sepolia:** 9 Stylus `0xEFF00000` + Brotli contracts deployed and 100% bit-for-bit verified via `eth_getCode` + `helium_verify --onchain-hex` (`0.000278 ETH` total across all 9 contracts!).
+- **Arbitrum Sepolia (12 contracts):** All 12 Stylus `0xEFF00000` + Brotli contracts (including `stylus_intent_policy` and `robinhood_stock_guard`) deployed and 100% bit-for-bit verified via `eth_getCode` + `helium_verify --onchain-hex` (`0.000418 ETH` total across all 12 contracts).
 
 ---
 
 ## Quickstart
 
 ```bash
-# 1. Build all Lean 4 proofs & emit all 19 Multi-WASM binaries
+# 1. Build all Lean 4 proofs & emit all 25 Multi-WASM binaries
 python3 scripts/helium.py build
 
-# 2. Run the 69-theorem zero-sorry axiom audit
+# 2. Run the 92-theorem zero-sorry axiom audit
 python3 scripts/helium.py audit
 
-# 3. Validate Soroban host imports against Stellar's canonical env.json
-python3 scripts/sync_soroban_env.py
+# 3. Generate Arbitrum Orbit zero-fork genesis precompile pack + DoS certificates
+python3 scripts/helium.py orbit-pack
 
-# 4. Run all Rust/Wasmtime differential, crypto, and 4-chain parity tests
+# 4. Run all Rust/Wasmtime differential, crypto, and multi-chain parity tests
 python3 scripts/helium.py test
 
-# 5. Launch the interactive Multi-Chain Browser Control Deck
+# 5. Launch the interactive Multi-Chain Browser Control Deck (Passkey + NEAR Intents)
 ./scripts/serve_web.sh
 ```
 
-## Starter Kits
+## Starter Kits & Airship Fleet
+- [Airship 1: Robinhood Chain RWA Equity Guardrails](kits/robinhood-airship/README.md)
+- [Airship 2: Arbitrum Orbit Zero-Fork Genesis Precompile Pack](kits/orbit-airship/README.md)
+- [Airship 3: Arbitrum Core BOLD Semantics & DeFi Parity](kits/arbitrum-core-airship/README.md)
+- [Airship 4: NEAR Intents & Chain Signatures (`v1.signer` MPC)](kits/near-intents-airship/README.md)
 - [Kit 1: Verified Passkey & Bridge Crypto](kits/passkey-crypto/README.md)
 - [Kit 2: Verified Perps & CLOB Risk Engine](kits/perps-risk/README.md)
 - [Kit 3: Multi-WASM Twin Guardrail Bridge](kits/bridge-guardrail/README.md)

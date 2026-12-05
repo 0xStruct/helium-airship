@@ -177,6 +177,7 @@ struct MpcPromiseCall {
 #[derive(Default)]
 struct StatefulNearHost {
     predecessor: String,
+    timestamp_ns: u64,
     input: Vec<u8>,
     registers: HashMap<u64, Vec<u8>>,
     storage: HashMap<Vec<u8>, Vec<u8>>,
@@ -242,7 +243,9 @@ fn call_mpc_guard(
     linker.func_wrap("env", "register_len", |c: Caller<'_, StatefulNearHost>, reg: i64| -> i64 {
         c.data().registers.get(&(reg as u64)).map(|v| v.len() as i64).unwrap_or(-1)
     })?;
-    linker.func_wrap("env", "block_timestamp", |_: Caller<'_, StatefulNearHost>| -> i64 { 0 })?;
+    linker.func_wrap("env", "block_timestamp", |c: Caller<'_, StatefulNearHost>| -> i64 {
+        c.data().timestamp_ns as i64
+    })?;
     linker.func_wrap("env", "keccak256", |mut c: Caller<'_, StatefulNearHost>, len: i64, ptr: i64, reg: i64| {
         let mem = c.get_export("memory").unwrap().into_memory().unwrap();
         let mut buf = vec![0u8; len as usize];
@@ -284,6 +287,7 @@ fn call_mpc_guard(
 
     let mut tmp = StatefulNearHost {
         predecessor: predecessor.to_string(),
+        timestamp_ns: host.timestamp_ns,
         input,
         storage: host.storage.clone(),
         ..Default::default()
@@ -303,7 +307,10 @@ fn call_mpc_guard(
 
 #[test]
 fn test_near_mpc_guard_v1_signer_cpi() -> Result<()> {
-    let mut host = StatefulNearHost::default();
+    let mut host = StatefulNearHost {
+        timestamp_ns: 1_700_000_000_000_000_000, // t = 1.7B sec
+        ..Default::default()
+    };
 
     // 1. Configure policy: Arbitrum One (42161), maxTx=1000, dailyLimit=2500, signer="v1.signer-prod.testnet"
     let mut cfg = Vec::new();
@@ -315,63 +322,78 @@ fn test_near_mpc_guard_v1_signer_cpi() -> Result<()> {
     assert_eq!(u64::from_le_bytes(host.ret[0..8].try_into().unwrap()), 1);
 
     // 2. Valid MPC request (dst=42161, amount=900) -> dispatches promise_batch to v1.signer-prod.testnet.sign
-    let payload = r#"{"request":{"payload":[1,2,3],"path":"arb-vault","key_version":0}}"#;
+    let payload1 = r#"{"request":{"payload":[1,2,3],"path":"arb-vault","key_version":0}}"#;
     let mut req1 = Vec::new();
     req1.extend_from_slice(&42161u64.to_le_bytes());
     req1.extend_from_slice(&900u64.to_le_bytes());
-    req1.extend_from_slice(payload.as_bytes());
-    call_mpc_guard(&mut host, "solver.testnet", "request_mpc_signature", req1)?;
+    req1.extend_from_slice(payload1.as_bytes());
+    call_mpc_guard(&mut host, "solver.testnet", "request_mpc_signature", req1.clone())?;
     assert_eq!(host.promises.len(), 1);
     assert_eq!(host.promises[0].receiver, "v1.signer-prod.testnet");
     assert_eq!(host.promises[0].method, "sign");
-    assert_eq!(host.promises[0].args, payload);
-    assert_eq!(host.promises[0].gas, 50_000_000_000_000);
+    assert_eq!(host.promises[0].args, payload1);
+    assert_eq!(host.promises[0].gas, 150_000_000_000_000);
     assert!(host.promises[0].returned);
+
+    // 2b. Replay of EXACT same payload1 -> MUST panic & emit 0 new promises
+    assert!(call_mpc_guard(&mut host, "solver.testnet", "request_mpc_signature", req1).is_err());
+    assert_eq!(host.promises.len(), 1);
 
     call_mpc_guard(&mut host, "any.testnet", "get_daily_used", vec![])?;
     assert_eq!(u64::from_le_bytes(host.ret[0..8].try_into().unwrap()), 900);
 
-    // 3. Second valid request (amount=800 -> dailyUsed=1700 <= 2500)
+    // 3. Second valid request with distinct payload2 (amount=800 -> dailyUsed=1700 <= 2500)
+    let payload2 = r#"{"request":{"payload":[4,5,6],"path":"arb-vault","key_version":0}}"#;
     let mut req2 = Vec::new();
     req2.extend_from_slice(&42161u64.to_le_bytes());
     req2.extend_from_slice(&800u64.to_le_bytes());
-    req2.extend_from_slice(payload.as_bytes());
+    req2.extend_from_slice(payload2.as_bytes());
     call_mpc_guard(&mut host, "solver.testnet", "request_mpc_signature", req2)?;
     assert_eq!(host.promises.len(), 2);
 
     // 4. Daily cap exceeded (1700 + 900 = 2600 > 2500) -> MUST panic & emit 0 new promises
+    let payload3 = r#"{"request":{"payload":[7,8,9],"path":"arb-vault","key_version":0}}"#;
     let mut req_over = Vec::new();
     req_over.extend_from_slice(&42161u64.to_le_bytes());
     req_over.extend_from_slice(&900u64.to_le_bytes());
-    req_over.extend_from_slice(payload.as_bytes());
-    assert!(call_mpc_guard(&mut host, "solver.testnet", "request_mpc_signature", req_over).is_err());
+    req_over.extend_from_slice(payload3.as_bytes());
+    assert!(call_mpc_guard(&mut host, "solver.testnet", "request_mpc_signature", req_over.clone()).is_err());
     assert_eq!(host.promises.len(), 2);
 
+    // 4b. Auto-rolling 24h window: advance block_timestamp by 86400s -> daily_used auto-resets to 0, req_over succeeds!
+    host.timestamp_ns += 86_400 * 1_000_000_000;
+    call_mpc_guard(&mut host, "solver.testnet", "request_mpc_signature", req_over)?;
+    assert_eq!(host.promises.len(), 3);
+    call_mpc_guard(&mut host, "any.testnet", "get_daily_used", vec![])?;
+    assert_eq!(u64::from_le_bytes(host.ret[0..8].try_into().unwrap()), 900);
+
     // 5. Wrong chain (Ethereum mainnet 1 != 42161) -> MUST panic
+    let payload4 = r#"{"request":{"payload":[10,11,12],"path":"arb-vault","key_version":0}}"#;
     let mut req_chain = Vec::new();
     req_chain.extend_from_slice(&1u64.to_le_bytes());
     req_chain.extend_from_slice(&100u64.to_le_bytes());
-    req_chain.extend_from_slice(payload.as_bytes());
+    req_chain.extend_from_slice(payload4.as_bytes());
     assert!(call_mpc_guard(&mut host, "solver.testnet", "request_mpc_signature", req_chain).is_err());
-    assert_eq!(host.promises.len(), 2);
+    assert_eq!(host.promises.len(), 3);
 
     // 6. Unauthorized pause attempt -> MUST panic
     assert!(call_mpc_guard(&mut host, "attacker.testnet", "set_paused", 1u64.to_le_bytes().to_vec()).is_err());
 
     // 7. Admin pauses kill-switch -> valid request now rejected
     call_mpc_guard(&mut host, "owner.testnet", "set_paused", 1u64.to_le_bytes().to_vec())?;
+    let payload5 = r#"{"request":{"payload":[13,14,15],"path":"arb-vault","key_version":0}}"#;
     let mut req_small = Vec::new();
     req_small.extend_from_slice(&42161u64.to_le_bytes());
     req_small.extend_from_slice(&100u64.to_le_bytes());
-    req_small.extend_from_slice(payload.as_bytes());
+    req_small.extend_from_slice(payload5.as_bytes());
     assert!(call_mpc_guard(&mut host, "solver.testnet", "request_mpc_signature", req_small.clone()).is_err());
-    assert_eq!(host.promises.len(), 2);
+    assert_eq!(host.promises.len(), 3);
 
     // 8. Admin unpauses + resets daily_used -> request succeeds again
     call_mpc_guard(&mut host, "owner.testnet", "set_paused", 0u64.to_le_bytes().to_vec())?;
     call_mpc_guard(&mut host, "owner.testnet", "reset_daily_used", vec![])?;
     call_mpc_guard(&mut host, "solver.testnet", "request_mpc_signature", req_small)?;
-    assert_eq!(host.promises.len(), 3);
+    assert_eq!(host.promises.len(), 4);
     call_mpc_guard(&mut host, "any.testnet", "get_daily_used", vec![])?;
     assert_eq!(u64::from_le_bytes(host.ret[0..8].try_into().unwrap()), 100);
     Ok(())

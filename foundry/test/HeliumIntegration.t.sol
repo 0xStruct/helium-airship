@@ -3,6 +3,8 @@ pragma solidity ^0.8.24;
 
 import "../src/PasskeyAccount.sol";
 import "../src/Ed25519BridgeVerifier.sol";
+import "../src/RobinhoodStockVault.sol";
+import "../src/IntentSettlementVault.sol";
 
 /// @notice Minimal mock for local `forge test` when Stylus precompiles are not present in revm.
 contract MockCryptoVerifier {
@@ -88,5 +90,55 @@ contract HeliumIntegrationTest {
             reverted = true;
         }
         require(reverted, "invalid ed25519 sig must revert");
+    }
+
+    function testIntentSettlementVaultEd25519AndPasskey() external {
+        MockIntentPolicy policy = new MockIntentPolicy();
+        MockCryptoVerifier ed = new MockCryptoVerifier();
+        MockCryptoVerifier p256 = new MockCryptoVerifier();
+        IntentSettlementVault vault = new IntentSettlementVault(address(policy), address(ed), address(p256));
+
+        // 1. Valid Ed25519 intent settlement (100_000 out at 30 bps -> 99_700 user, 300 solver)
+        bytes32 id1 = keccak256("near-intent-1");
+        vault.settleEd25519Intent(
+            id1, address(0x1111), 95_000, 100_000, block.timestamp + 600, 30, 50,
+            bytes32(uint256(1)), bytes32(uint256(2)), bytes32(uint256(3))
+        );
+        require(vault.balances(address(0x1111)) == 99_700, "user net payout mismatch");
+        require(vault.balances(address(this)) == 300, "solver fee mismatch");
+
+        // 2. Replay of id1 must revert
+        bool reverted = false;
+        try vault.settleEd25519Intent(
+            id1, address(0x1111), 95_000, 100_000, block.timestamp + 600, 30, 50,
+            bytes32(uint256(1)), bytes32(uint256(2)), bytes32(uint256(3))
+        ) {} catch { reverted = true; }
+        require(reverted, "replayed intent must revert");
+
+        // 3. Valid Passkey P-256 intent settlement
+        bytes32 id2 = keccak256("passkey-intent-2");
+        vault.settlePasskeyIntent(
+            id2, address(0x2222), 50_000, 50_000, block.timestamp + 600, 10, 50,
+            11, 22, 33, 44
+        );
+        require(vault.balances(address(0x2222)) == 49_950, "passkey user net mismatch");
+    }
+}
+
+contract MockIntentPolicy {
+    fallback(bytes calldata data) external returns (bytes memory) {
+        bytes4 sel = bytes4(data[:4]);
+        if (sel == bytes4(0x1e410001)) {
+            (uint256 minOut, uint256 actualOut, uint256 deadline, uint256 nowTs, uint256 feeBps, uint256 maxFeeBps) =
+                abi.decode(data[4:], (uint256, uint256, uint256, uint256, uint256, uint256));
+            uint256 ok = (deadline >= nowTs && actualOut >= minOut && feeBps <= maxFeeBps && maxFeeBps <= 10000) ? 1 : 0;
+            return abi.encode(ok);
+        }
+        if (sel == bytes4(0x1e410004)) {
+            (uint256 actualOut, uint256 feeBps) = abi.decode(data[4:], (uint256, uint256));
+            uint256 fee = feeBps > 10000 ? actualOut : (actualOut * feeBps) / 10000;
+            return abi.encode(actualOut - fee);
+        }
+        revert("unknown selector");
     }
 }

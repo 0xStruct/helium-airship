@@ -103,7 +103,9 @@ def theoremsToAudit : List Name := [
   ``Contracts.NearIntents.IntentPolicy.verifySwapIntent_fee_exceeded_zero,
   ``Contracts.NearIntents.IntentPolicy.canSignMpcTx_paused_zero,
   ``Contracts.NearIntents.IntentPolicy.canSignMpcTx_wrong_chain_zero,
-  ``Contracts.NearIntents.IntentPolicy.canSignMpcTx_exceeds_tx_cap_zero
+  ``Contracts.NearIntents.IntentPolicy.canSignMpcTx_exceeds_tx_cap_zero,
+  ``Contracts.NearIntents.IntentPolicy.effectiveDailyUsed_expired_zero,
+  ``Contracts.NearIntents.IntentPolicy.effectiveDailyUsed_active_eq
 ]
 
 def main : IO UInt32 := do

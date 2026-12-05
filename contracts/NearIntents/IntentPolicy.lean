@@ -46,6 +46,14 @@ def solverNetPayout (actualOut feeBps : UInt64) : UInt64 :=
   let fee := solverFeeAmount actualOut feeBps
   if fee <= actualOut then actualOut - fee else 0
 
+/-- Auto-rolling window helper: returns `0` if `nowSec >= windowStart + windowSec` (overflow-safe),
+    otherwise returns current `dailyUsed`. Used by `near_mpc_guard.wasm` for 24h (`86400s`) rolling caps. -/
+def effectiveDailyUsed (dailyUsed windowStart nowSec windowSec : UInt64) : UInt64 :=
+  let windowEnd := windowStart + windowSec
+  if windowEnd < windowStart then dailyUsed
+  else if windowEnd <= nowSec then 0
+  else dailyUsed
+
 /-! ### Formal NEAR Intents & MPC Policy Proofs (Zero `sorry`) -/
 
 theorem verifySwapIntent_expired_zero (minOut actualOut deadline nowTs feeBps maxFeeBps : UInt64)
@@ -74,6 +82,16 @@ theorem canSignMpcTx_wrong_chain_zero (d a amt maxA du dl p : UInt64) (hne : d !
 theorem canSignMpcTx_exceeds_tx_cap_zero (d a amt maxA du dl p : UInt64) (hcap : maxA < amt) :
     canSignMpcTx d a amt maxA du dl p = 0 := by
   simp [canSignMpcTx, hcap]
+
+theorem effectiveDailyUsed_expired_zero (du ws now w : UInt64)
+    (hNoWrap : ¬ (ws + w < ws)) (hExp : ws + w <= now) :
+    effectiveDailyUsed du ws now w = 0 := by
+  simp [effectiveDailyUsed, hNoWrap, hExp]
+
+theorem effectiveDailyUsed_active_eq (du ws now w : UInt64)
+    (hNoWrap : ¬ (ws + w < ws)) (hActive : ¬ (ws + w <= now)) :
+    effectiveDailyUsed du ws now w = du := by
+  simp [effectiveDailyUsed, hNoWrap, hActive]
 
 def abiMethods : List AbiMethod := [
   { name := "verifySwapIntent", selector := 0x1e410001,

@@ -107,6 +107,14 @@ fn verify_near_register_borsh_adapter() {
         let bytes = mem.data(&c)[ptr as usize..ptr as usize + len as usize].to_vec();
         c.data_mut().ret = bytes;
     }).unwrap();
+    linker.func_wrap("env", "storage_read", |_: Caller<'_, NearHost>, _: i64, _: i64, _: i64| -> i64 { 0 }).unwrap();
+    linker.func_wrap("env", "storage_write", |_: Caller<'_, NearHost>, _: i64, _: i64, _: i64, _: i64, _: i64| -> i64 { 0 }).unwrap();
+    linker.func_wrap("env", "storage_has_key", |_: Caller<'_, NearHost>, _: i64, _: i64| -> i64 { 0 }).unwrap();
+    linker.func_wrap("env", "predecessor_account_id", |_: Caller<'_, NearHost>, _: i64| {}).unwrap();
+    linker.func_wrap("env", "register_len", |_: Caller<'_, NearHost>, _: i64| -> i64 { 0 }).unwrap();
+    linker.func_wrap("env", "block_timestamp", |_: Caller<'_, NearHost>| -> i64 { 0 }).unwrap();
+    linker.func_wrap("env", "keccak256", |_: Caller<'_, NearHost>, _: i64, _: i64, _: i64| {}).unwrap();
+    linker.func_wrap("env", "panic_utf8", |_: Caller<'_, NearHost>, _: i64, _: i64| {}).unwrap();
 
     // Borsh LE-encoded (1000, 100_000, 100_000, 30)
     let mut borsh = Vec::new();

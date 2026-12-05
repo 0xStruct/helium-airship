@@ -317,6 +317,8 @@ def buildNearMpcGuardModule (pureFns : List FuncDef) (canSignIdx : Nat) : WasmMo
   -- 4: daily_used (u64)
   -- 5: paused (u64)
   -- 6: signer_account_id (UTF-8 bytes, e.g. "v1.signer-prod.testnet")
+  -- 7: window_start_sec (u64, auto-rolls every 86400s via block_timestamp / 1e9)
+  -- 32B key keccak256(payload_json) -> 1u64 (replay guard)
 
   let configurePolicyFn : FuncDef := {
     name := "configure_policy"
@@ -387,27 +389,47 @@ def buildNearMpcGuardModule (pureFns : List FuncDef) (canSignIdx : Nat) : WasmMo
   let requestMpcFn : FuncDef := {
     name := "request_mpc_signature"
     sig := { params := [], results := [] }
-    locals := List.replicate 12 .i64
+    locals := List.replicate 14 .i64
     -- 0=inputLen, 1=dstChainId, 2=amount, 3=allowedChainId, 4=maxTxAmount,
-    -- 5=dailyLimit, 6=dailyUsed, 7=paused, 8=allowed, 9=signerLen, 10=promiseId, 11=newDaily
+    -- 5=dailyLimit, 6=dailyUsed, 7=paused, 8=allowed, 9=signerLen, 10=promiseId,
+    -- 11=newDaily, 12=nowSec, 13=windowStart
     body := List.flatten [
       [ .i64Const 0, .call NearHook.input,
         .i64Const 0, .call NearHook.registerLen, .localSet 0,
         .localGet 0, .i64Const 17, .i64LtU, .ifElse .empty emitNearPanic [],
         .i64Const 0, .i64Const 0x0000, .call NearHook.readRegister,
         .i32Const 0x0000, .i64Load 3 0, .localSet 1,
-        .i32Const 0x0000, .i64Load 3 8, .localSet 2 ],
+        .i32Const 0x0000, .i64Load 3 8, .localSet 2,
+        -- Replay protection: keccak256(payload_json) -> reject if already seen
+        .localGet 0, .i64Const 16, .i64Sub, .i64Const 0x0010, .i64Const 3, .call NearHook.keccak256,
+        .i64Const 3, .i64Const 0x2000, .call NearHook.readRegister,
+        .i64Const 32, .i64Const 0x2000, .call NearHook.storageHasKey,
+        .i64Const 1, .i64Eq, .ifElse .empty emitNearPanic [] ],
       emitLoadSlotU64 1 3,
       emitLoadSlotU64 2 4,
       emitLoadSlotU64 3 5,
       emitLoadSlotU64 4 6,
       emitLoadSlotU64 5 7,
-      -- Call Lean-verified canSignMpcTx(dstChainId, allowedChainId, amount, maxTxAmount, dailyUsed, dailyLimit, paused)
-      [ .localGet 1, .localGet 3, .localGet 2, .localGet 4,
+      emitLoadSlotU64 7 13,
+      -- Auto-rolling 24h (86400s) window via NEAR block_timestamp (ns -> s)
+      [ .call NearHook.blockTimestamp, .i64Const 1000000000, .i64DivU, .localSet 12,
+        .localGet 13, .i64Eqz,
+        .ifElse .empty (
+          emitStoreSlotU64 7 12
+        ) [
+          .localGet 12, .localGet 13, .i64Const 86400, .i64Add, .i64GeU,
+          .ifElse .empty ([.i64Const 0, .localSet 6] ++ emitStoreSlotU64 7 12) []
+        ],
+        -- Call Lean-verified canSignMpcTx(dstChainId, allowedChainId, amount, maxTxAmount, dailyUsed, dailyLimit, paused)
+        .localGet 1, .localGet 3, .localGet 2, .localGet 4,
         .localGet 6, .localGet 5, .localGet 7,
         .call canSignIdx, .localSet 8,
         .localGet 8, .i64Eqz, .ifElse .empty emitNearPanic [],
-        -- Approved: atomically update daily_used = dailyUsed + amount
+        -- Approved: record payload hash in storage (replay guard) & update daily_used
+        .i64Const 3, .i64Const 0x2000, .call NearHook.readRegister,
+        .i32Const 0x2100, .i64Const 1, .i64Store 3 0,
+        .i64Const 32, .i64Const 0x2000, .i64Const 8, .i64Const 0x2100, .i64Const 2,
+        .call NearHook.storageWrite, .drop,
         .localGet 6, .localGet 2, .i64Add, .localSet 11 ],
       emitStoreSlotU64 4 11,
       -- Load signer_account_id from slot 6 into 0x2420
@@ -421,12 +443,12 @@ def buildNearMpcGuardModule (pureFns : List FuncDef) (canSignIdx : Nat) : WasmMo
         -- Write 1 yoctoNEAR u128 deposit at 0x2410
         .i32Const 0x2410, .i64Const 1, .i64Store 3 0,
         .i32Const 0x2418, .i64Const 0, .i64Store 3 0,
-        -- Dispatch promise_batch_create(signer_account_id) -> sign(payload_json)
+        -- Dispatch promise_batch_create(signer_account_id) -> sign(payload_json) with 150 Tgas
         .localGet 9, .i64Const 0x2420, .call NearHook.promiseBatchCreate, .localSet 10,
         .localGet 10,
         .i64Const 4, .i64Const 0x2400,
         .localGet 0, .i64Const 16, .i64Sub, .i64Const 0x0010,
-        .i64Const 0x2410, .i64Const 50000000000000,
+        .i64Const 0x2410, .i64Const 150000000000000,
         .call NearHook.promiseBatchActionFunctionCall,
         .localGet 10, .call NearHook.promiseReturn ]
     ]
