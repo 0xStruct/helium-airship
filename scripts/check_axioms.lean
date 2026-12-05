@@ -46,7 +46,33 @@ def theoremsToAudit : List Name := [
   ``Helium.Verify.eval_i64Mul_preserves,
   ``Helium.Verify.eval_stepInc_preserves,
   ``Helium.Verify.eval_ifElse_preserves,
-  ``Contracts.Bridge.decode_encode_packet
+  ``Contracts.Bridge.decode_encode_packet,
+  -- Kit 1: Verified Ed25519 & NIST P-256 (secp256r1 / WebAuthn Passkey)
+  ``Contracts.Crypto.Ed25519.ed25519_bx_toNat,
+  ``Contracts.Crypto.Ed25519.ed25519_by_toNat,
+  ``Contracts.Crypto.Ed25519.ed25519_d_toNat,
+  ``Contracts.Crypto.Ed25519.ed25519_base_on_curve,
+  ``Contracts.Crypto.Ed25519.ed25519_neutral_add_left,
+  ``Contracts.Crypto.Ed25519.ed25519_double_eq_add_base,
+  ``Contracts.Crypto.Ed25519.ed25519_verify_eq_2B,
+  ``Contracts.Crypto.Secp256r1.P256_toNat,
+  ``Contracts.Crypto.Secp256r1.P256_GX_toNat,
+  ``Contracts.Crypto.Secp256r1.P256_GY_toNat,
+  ``Contracts.Crypto.Secp256r1.P256_B_toNat,
+  ``Contracts.Crypto.Secp256r1.P256_R2_correct,
+  ``Contracts.Crypto.Secp256r1.P256_mont_inv_is_one,
+  ``Contracts.Crypto.Secp256r1.p256_G_on_curve,
+  ``Contracts.Crypto.Secp256r1.p256_double_G_on_curve,
+  ``Contracts.Crypto.Secp256r1.p256_verify_eq_1G,
+  -- Kit 2: Verified Perps & CLOB Risk Engine
+  ``Contracts.Perps.RiskEngine.computeEquity_zero_size,
+  ``Contracts.Perps.RiskEngine.zero_size_never_liquidatable,
+  ``Contracts.Perps.RiskEngine.maxWithdrawable_le_collateral,
+  ``Contracts.Perps.RiskEngine.liquidationPenalty_le_equity,
+  ``Contracts.Perps.RiskEngine.matchOrderFill_le_taker,
+  ``Contracts.Perps.RiskEngine.matchOrderFill_le_maker,
+  ``Contracts.Perps.RiskEngine.matchOrderFill_zero_if_buy_no_cross,
+  ``Contracts.Perps.RiskEngine.matchOrderFill_zero_if_sell_no_cross
 ]
 
 def main : IO UInt32 := do

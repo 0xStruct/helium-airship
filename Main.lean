@@ -133,7 +133,8 @@ def main (args : List String) : IO UInt32 := do
     { module := `CircuitBreaker.WasmBuilder },
     { module := `CircuitBreaker.LcnfBreaker },
     { module := `Crypto.Poseidon },
-    { module := `Crypto.Field25519 }
+    { module := `Crypto.Field25519 },
+    { module := `Perps.RiskEngine }
   ] {}
 
   let baseIdx := standardImports.length
@@ -374,6 +375,9 @@ def main (args : List String) : IO UInt32 := do
     (pureTbl.get! ``Contracts.MathCoprocessor.VaultMath.convertToShares)
   let soroSwap := Helium.Target.Soroban.wrapSorobanU64Small "get_amount_out" 4
     (pureTbl.get! ``Contracts.MathCoprocessor.AmmMath.getAmountOut)
+  let soroMathSpec :=
+    Helium.Target.Soroban.sorobanFnSpecXdr "convert_to_shares" ["assets", "total_assets", "total_supply"] true
+    ++ Helium.Target.Soroban.sorobanFnSpecXdr "get_amount_out" ["amount_in", "reserve_in", "reserve_out", "fee_bps"] true
   let soroMod : WasmModule := {
     imports := []
     funcs := pureFns ++ [soroShares, soroSwap]
@@ -382,6 +386,10 @@ def main (args : List String) : IO UInt32 := do
       { name := "convert_to_shares", desc := .func sorobanBase },
       { name := "get_amount_out", desc := .func (sorobanBase + 1) },
       { name := "memory", desc := .memory 0 }
+    ]
+    customSecs := [
+      ("contractenvmetav0", Helium.Target.Soroban.sorobanEnvMetaXdr 21),
+      ("contractspecv0", soroMathSpec)
     ]
   }
   let soroBytes := emitWasm soroMod
@@ -454,5 +462,43 @@ def main (args : List String) : IO UInt32 := do
   let nearCbBytes := emitWasm nearCbMod
   IO.FS.writeBinFile s!"{outDir}/near_circuit_breaker.wasm" nearCbBytes
   IO.println s!"Emitted {outDir}/near_circuit_breaker.wasm ({nearCbBytes.size} bytes, NEAR stateful CircuitBreaker)"
+
+  -- 14. Kit 1: Verified Ed25519 Precompile & NIST P-256 (secp256r1 / WebAuthn Passkey) Precompile
+  let edMod := Contracts.Crypto.Ed25519.buildEd25519Module
+  emitContractModule outDir "ed25519_precompile.wasm" "IVerifiedEd25519" "IVerifiedEd25519.sol"
+    edMod.imports edMod.funcs (edMod.imports.length + edMod.funcs.length - 1) Contracts.Crypto.Ed25519.abiMethods
+
+  let p256Mod := Contracts.Crypto.Secp256r1.buildP256Module
+  emitContractModule outDir "p256_passkey.wasm" "IVerifiedP256Passkey" "IVerifiedP256Passkey.sol"
+    p256Mod.imports p256Mod.funcs (p256Mod.imports.length + p256Mod.funcs.length - 1) Contracts.Crypto.Secp256r1.abiMethods
+
+  -- 15. Kit 2: Formally Verified Perps & CLOB Risk Engine (LCNF -> Stylus WASM)
+  let perpsDeps := [
+    ``Helium.Math.mul64Hi,
+    ``Helium.Math.mul64Lo,
+    ``Helium.Math.div128Step,
+    ``Helium.Math.div128By64,
+    ``Helium.Math.mulDivDown,
+    ``Helium.Math.mulDivUp,
+    ``Contracts.Perps.RiskEngine.computeNotional,
+    ``Contracts.Perps.RiskEngine.marginRequirement,
+    ``Contracts.Perps.RiskEngine.computeEquity,
+    ``Contracts.Perps.RiskEngine.isLiquidatable,
+    ``Contracts.Perps.RiskEngine.maxWithdrawable,
+    ``Contracts.Perps.RiskEngine.matchOrderFill,
+    ``Contracts.Perps.RiskEngine.liquidationPenalty
+  ]
+  let (perpsFns, perpsTbl) ← match ← compileModuleDefs env perpsDeps baseIdx with
+    | .ok r => pure r
+    | .error e => IO.eprintln s!"Perps RiskEngine compile error: {e}"; return 1
+  let perpsEntry := buildStatelessDispatcher [
+    (0x90010001, 5, perpsTbl.get! ``Contracts.Perps.RiskEngine.computeEquity),
+    (0x90010002, 6, perpsTbl.get! ``Contracts.Perps.RiskEngine.isLiquidatable),
+    (0x90010003, 6, perpsTbl.get! ``Contracts.Perps.RiskEngine.maxWithdrawable),
+    (0x90010004, 5, perpsTbl.get! ``Contracts.Perps.RiskEngine.matchOrderFill),
+    (0x90010005, 3, perpsTbl.get! ``Contracts.Perps.RiskEngine.liquidationPenalty)
+  ]
+  emitContractModule outDir "perps_risk_engine.wasm" "IVerifiedPerpsRiskEngine" "IVerifiedPerpsRiskEngine.sol"
+    standardImports (perpsFns ++ [perpsEntry]) (baseIdx + perpsFns.length) Contracts.Perps.RiskEngine.abiMethods
 
   return 0

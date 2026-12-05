@@ -26,6 +26,16 @@ All binaries below were compiled directly from Lean 4 by **Helium Airship** (zer
 | **Live Read Test** | `global_supply()` → `0` |
 | **XDR Custom Sections** | `contractenvmetav0` (Protocol 21) + `contractspecv0` (8 typed functions) |
 
+### 2b. Stellar Soroban Testnet (`soroban_math.wasm` — 3,493 B)
+
+| Field | Value |
+| :--- | :--- |
+| **Contract ID** | [`CDI7CY6JTFXW7YQTQR6W2KDMNTLNZH45NCSFRKNBWE27US7W4NLBK73S`](https://lab.stellar.org/r/testnet/contract/CDI7CY6JTFXW7YQTQR6W2KDMNTLNZH45NCSFRKNBWE27US7W4NLBK73S) |
+| **WASM Hash** | `ef6b98d7d10de950a660a539099a6f749ea4b5ed128ba19948f697329649e401` |
+| **Deploy TX** | [`fa79569fd77443d1f87f0e0c9656f7f22ba0efb2353ead771bad4fe888bba560`](https://stellar.expert/explorer/testnet/tx/fa79569fd77443d1f87f0e0c9656f7f22ba0efb2353ead771bad4fe888bba560) |
+| **Live Read Test** | `get_amount_out(1000, 100000, 100000, 30)` → `987` |
+| **XDR Custom Sections** | `contractenvmetav0` (Protocol 21) + `contractspecv0` (`convert_to_shares`, `get_amount_out`) |
+
 ---
 
 ## 3. Arbitrum Sepolia (Stylus `0xEFF00000` + Brotli)
