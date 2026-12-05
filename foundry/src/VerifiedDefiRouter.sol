@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
-import "../../contracts/CircuitBreaker/GuardedBridge.sol";
+import "contracts/CircuitBreaker/GuardedBridge.sol";
 
 interface IVerifiedAmmMath {
     function getAmountOut(uint256 amountIn, uint256 reserveIn, uint256 reserveOut, uint256 feeBps) external view returns (uint256);
