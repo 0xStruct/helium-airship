@@ -117,5 +117,27 @@ fn kit1_p256_webauthn_passkey_256bit_verification() -> Result<()> {
         0,
         "tampered P-256 r must be rejected"
     );
+
+    // 3. Full Drop-In RIP-7212 verifyP256(hash, r, s, qx, qy) with on-chain s^(-1) mod N256!
+    let hash = "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf";
+    let s_sig = "f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8";
+    let s_bad = "f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda9";
+    let zero  = "0000000000000000000000000000000000000000000000000000000000000000";
+
+    assert_eq!(
+        decode_u64_word(&call_stylus(wasm, &encode_call(0x25600004, &[hash, r, s_sig, qx, qy]))?),
+        1,
+        "drop-in RIP-7212 verifyP256(hash, r, s, qx, qy) must verify valid RFC 6979 signature"
+    );
+    assert_eq!(
+        decode_u64_word(&call_stylus(wasm, &encode_call(0x25600004, &[hash, r, s_bad, qx, qy]))?),
+        0,
+        "drop-in RIP-7212 verifyP256 must reject tampered s"
+    );
+    assert_eq!(
+        decode_u64_word(&call_stylus(wasm, &encode_call(0x25600004, &[hash, zero, s_sig, qx, qy]))?),
+        0,
+        "drop-in RIP-7212 verifyP256 must reject r == 0"
+    );
     Ok(())
 }

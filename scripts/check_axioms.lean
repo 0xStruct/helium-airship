@@ -64,6 +64,9 @@ def theoremsToAudit : List Name := [
   ``Contracts.Crypto.Secp256r1.p256_G_on_curve,
   ``Contracts.Crypto.Secp256r1.p256_double_G_on_curve,
   ``Contracts.Crypto.Secp256r1.p256_verify_eq_1G,
+  ``Contracts.Crypto.Secp256r1.N256_toNat,
+  ``Contracts.Crypto.Secp256r1.N256_R2_correct,
+  ``Contracts.Crypto.Secp256r1.N256_mont_inv_correct,
   -- Kit 2: Verified Perps & CLOB Risk Engine
   ``Contracts.Perps.RiskEngine.computeEquity_zero_size,
   ``Contracts.Perps.RiskEngine.zero_size_never_liquidatable,
