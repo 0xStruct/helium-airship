@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Robinhood Chain × Helium Airship — Verified RWA Equity Control Deck</title>
+  <style>
+    :root { --bg: #070b10; --panel: #0f1621; --border: #1e2c3f; --text: #edf2f7; --muted: #8b9bb4; --green: #00c805; --accent: #38bdf8; --purple: #a78bfa; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+    header { max-width: 1120px; margin: 0 auto; padding: 28px 20px 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+    h1 { margin: 0; font-size: 1.55rem; }
+    .badge { padding: 4px 12px; border-radius: 999px; font-size: 0.78rem; background: rgba(0,200,5,0.14); color: var(--green); border: 1px solid rgba(0,200,5,0.35); }
+    main { max-width: 1120px; margin: 0 auto; padding: 12px 20px 56px; display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+    .card h2 { margin: 0 0 6px; font-size: 1.05rem; color: var(--green); }
+    .sub { font-size: 0.82rem; color: var(--muted); margin-bottom: 12px; }
+    label { display: block; font-size: 0.78rem; color: var(--muted); margin-top: 8px; }
+    input { width: 100%; margin-top: 4px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: #090e17; color: var(--text); font-family: ui-monospace, monospace; }
+    button { margin-top: 12px; width: 100%; padding: 10px; border-radius: 8px; border: 0; background: var(--green); color: #041205; font-weight: 700; cursor: pointer; }
+    button:hover { filter: brightness(1.08); }
+    .out { margin-top: 12px; padding: 10px; border-radius: 8px; background: #060a10; border: 1px solid var(--border); font-family: ui-monospace, monospace; font-size: 0.82rem; word-break: break-all; }
+    .full { grid-column: 1 / -1; }
+    code { color: #93c5fd; font-family: ui-monospace, monospace; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Robinhood Chain &times; Helium Airship</h1>
+      <div class="sub" style="margin:4px 0 0">Formally Verified RWA Equity Guardrails (`1,176 B` Brotli) &amp; RIP-7212 Passkey Custody</div>
+    </div>
+    <span class="badge">Live Arbitrum Sepolia: 0x4ae6...0312 &middot; 0 sorry</span>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>1. 1:1 Custody Reserve Mint Cap</h2>
+      <div class="sub"><code>canMintStock(currentSupply, mintAmount, attestedReserve, halted)</code></div>
+      <label>currentSupply <input id="m-sup" value="10000" /></label>
+      <label>mintAmount <input id="m-amt" value="500" /></label>
+      <label>attestedReserve <input id="m-res" value="10500" /></label>
+      <label>SEC/NYSE halted (0=open, 1=halted) <input id="m-halt" value="0" /></label>
+      <button onclick="runMint()">Verify Mint Guardrail</button>
+      <div id="m-out" class="out">—</div>
+    </section>
+
+    <section class="card">
+      <h2>2. Chainlink LULD Oracle Band &amp; 50% Reg-T LTV</h2>
+      <div class="sub"><code>checkOraclePrice</code> (&le;5% deviation, &le;60s age) + <code>maxBorrowableAgainstStock</code></div>
+      <label>oraclePrice / refPrice (cents) <input id="o-px" value="17500" /> <input id="o-ref" value="17400" /></label>
+      <label>shares / ltvBps (5000 = 50%) <input id="o-sh" value="100" /> <input id="o-ltv" value="5000" /></label>
+      <button onclick="runOracleLtv()">Verify LULD + Max Borrow</button>
+      <div id="o-out" class="out">—</div>
+    </section>
+
+    <section class="card">
+      <h2>3. Corporate Actions (Dividends &amp; Splits)</h2>
+      <div class="sub">128-bit overflow-safe <code>dividendPayout</code> &amp; <code>applyStockSplit</code></div>
+      <label>userShares / totalShares / totalDividend <input id="c-ush" value="250" /> <input id="c-tsh" value="10000" /> <input id="c-div" value="500000" /></label>
+      <label>splitNum / splitDen (e.g. 10-for-1) <input id="c-num" value="10" /> <input id="c-den" value="1" /></label>
+      <button onclick="runCorp()">Compute Corporate Actions</button>
+      <div id="c-out" class="out">—</div>
+    </section>
+
+    <section class="card full">
+      <h2>4. Hardware Passkey (Touch ID / Face ID) Approval</h2>
+      <div class="sub">Signs an equity mint/borrow order with OS WebAuthn Passkey and verifies it inside Lean-compiled <code>p256_passkey.wasm</code> (2,123 B Brotli).</div>
+      <button style="background:var(--purple);color:#fff" onclick="runPasskey()">Approve Robinhood Equity Order with Passkey</button>
+      <div id="pk-out" class="out">Ready. Serve via <code>python3 -m http.server 8099 --directory robinhood</code> to run live WASM &amp; WebAuthn.</div>
+    </section>
+  </main>
+
+  <script>
+    function encodeCall(selHex, vals) {
+      const out = new Uint8Array(4 + vals.length * 32);
+      for (let i = 0; i < 4; i++) out[i] = parseInt(selHex.slice(i * 2, i * 2 + 2), 16);
+      const dv = new DataView(out.buffer);
+      vals.forEach((v, i) => dv.setBigUint64(4 + i * 32 + 24, BigInt(v), false));
+      return out;
+    }
+
+    async function callStylus(url, cd) {
+      let result = new Uint8Array(0), mem = null;
+      const noop = () => {};
+      const imports = { vm_hooks: {
+        read_args: (d) => new Uint8Array(mem.buffer, d, cd.length).set(cd),
+        write_result: (p, l) => { result = new Uint8Array(mem.buffer.slice(p, p + l)); },
+        storage_load_bytes32: noop, storage_cache_bytes32: noop, storage_flush_cache: noop,
+        msg_sender: noop, msg_value: noop, block_timestamp: () => 0n,
+        native_keccak256: noop, emit_log: noop, call_contract: () => 0, read_return_data: () => 0
+      }};
+      const bytes = await fetch(url).then(r => r.arrayBuffer());
+      const { instance } = await WebAssembly.instantiate(bytes, imports);
+      mem = instance.exports.memory;
+      instance.exports.user_entrypoint(cd.length);
+      return new DataView(result.buffer).getBigUint64(24, false);
+    }
+
+    async function runMint() {
+      const v = await callStylus("./wasm/robinhood_stock_guard.wasm", encodeCall("70b10001", [
+        document.getElementById("m-sup").value, document.getElementById("m-amt").value,
+        document.getElementById("m-res").value, document.getElementById("m-halt").value
+      ]));
+      document.getElementById("m-out").textContent = `canMintStock = ${v === 1n ? "✅ ALLOW (1)" : "🛑 BLOCKED (0)"}`;
+    }
+
+    async function runOracleLtv() {
+      const px = document.getElementById("o-px").value, ref = document.getElementById("o-ref").value;
+      const halt = document.getElementById("m-halt").value;
+      const ok = await callStylus("./wasm/robinhood_stock_guard.wasm", encodeCall("70b10002", [px, ref, 1000, 1020, 60, 500]));
+      const borrow = await callStylus("./wasm/robinhood_stock_guard.wasm", encodeCall("70b10003", [
+        document.getElementById("o-sh").value, px, document.getElementById("o-ltv").value, halt
+      ]));
+      document.getElementById("o-out").textContent = `checkOraclePrice=${ok === 1n ? "✅ VALID" : "🛑 LULD/STALE"} | maxBorrowable=${borrow}`;
+    }
+
+    async function runCorp() {
+      const ush = document.getElementById("c-ush").value;
+      const div = await callStylus("./wasm/robinhood_stock_guard.wasm", encodeCall("70b10004", [
+        ush, document.getElementById("c-tsh").value, document.getElementById("c-div").value
+      ]));
+      const split = await callStylus("./wasm/robinhood_stock_guard.wasm", encodeCall("70b10005", [
+        ush, document.getElementById("c-num").value, document.getElementById("c-den").value
+      ]));
+      document.getElementById("c-out").textContent = `dividendPayout = ${div} | postSplitShares = ${split}`;
+    }
+
+    async function runPasskey() {
+      const out = document.getElementById("pk-out");
+      if (!window.PublicKeyCredential) { out.textContent = "WebAuthn requires localhost or HTTPS."; return; }
+      try {
+        const challenge = crypto.getRandomValues(new Uint8Array(32));
+        const cred = await navigator.credentials.create({ publicKey: {
+          challenge, rp: { name: "Robinhood Chain" },
+          user: { id: crypto.getRandomValues(new Uint8Array(16)), name: "trader@robinhood.chain", displayName: "Robinhood Trader" },
+          pubKeyCredParams: [{ type: "public-key", alg: -7 }], authenticatorSelection: { userVerification: "preferred" }
+        }});
+        const spki = new Uint8Array(cred.response.getPublicKey());
+        const qx = spki.slice(spki.length - 64, spki.length - 32), qy = spki.slice(spki.length - 32);
+        const a = await navigator.credentials.get({ publicKey: { challenge, allowCredentials: [{ id: cred.rawId, type: "public-key" }], userVerification: "preferred" }});
+        const ad = new Uint8Array(a.response.authenticatorData);
+        const ch = new Uint8Array(await crypto.subtle.digest("SHA-256", a.response.clientDataJSON));
+        const signed = new Uint8Array(ad.length + 32); signed.set(ad, 0); signed.set(ch, ad.length);
+        const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", signed));
+        const der = new Uint8Array(a.response.signature);
+        let o = 3; const rl = der[o++]; const r = der.slice(o, o + rl); o += rl + 1; const sl = der[o++]; const s = der.slice(o, o + sl);
+        const pad = b => { if (b.length > 32) b = b.slice(b.length - 32); const x = new Uint8Array(32); x.set(b, 32 - b.length); return x; };
+        const cd = new Uint8Array(164); cd.set([0x25, 0x60, 0x00, 0x04], 0);
+        cd.set(hash, 4); cd.set(pad(r), 36); cd.set(pad(s), 68); cd.set(qx, 100); cd.set(qy, 132);
+        const v = await callStylus("./wasm/p256_passkey.wasm", cd);
+        out.textContent = `[p256_passkey.wasm] Robinhood Passkey Order ${v === 1n ? "✅ VERIFIED (1)" : "❌ FAILED (0)"}`;
+      } catch (e) { out.textContent = `Passkey cancelled: ${e.message}`; }
+    }
+  </script>
+</body>
+</html>

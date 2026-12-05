@@ -1,6 +1,6 @@
 # Helium Airship — Live Testnet Deployments
 
-All binaries below were compiled directly from Lean 4 by **Helium Airship** (zero LLVM, zero `sorry`, 105 audited theorems) and verified on public testnets.
+All binaries below were compiled directly from Lean 4 by **Helium Airship** (zero LLVM, zero `sorry`, 108 audited theorems) and verified on public testnets.
 
 ---
 
@@ -31,6 +31,7 @@ All binaries below were compiled directly from Lean 4 by **Helium Airship** (zer
 | **Live Cross-Chain Arbitrum Sepolia TX (Signed by NEAR MPC)** | [`0x26b77c8d71955a8878bd7c6111899346aa7a7d53e790ab58db9f27c00adc89b6`](https://sepolia.arbiscan.io/tx/0x26b77c8d71955a8878bd7c6111899346aa7a7d53e790ab58db9f27c00adc89b6) (`status: 0x1`, `from: 0xa976...9c62`, `gasUsed: 38,312`) |
 | **Live `v1.signer-prod.testnet` EdDSA (`domain_id = 1`) MPC TX** | [`J5bJDdhQ7kkAUVEynhygssfySPjpkxRMNGi3bSbdZ2aG`](https://explorer.testnet.near.org/transactions/J5bJDdhQ7kkAUVEynhygssfySPjpkxRMNGi3bSbdZ2aG) (`11.5 Tgas` / `0.00110 NEAR`, derived `GB5USH6BON2A5HOTKRMHZS35DC5MZUA3XXD5XTODHXXCNO4VKYCHFEA5`) |
 | **Live Cross-Chain Stellar Testnet TX (Signed by NEAR MPC)** | [`164b0f30790e28cfb768dccf840f5215d25d21570f7ff9b9dcfa0390dfad9457`](https://stellar.expert/explorer/testnet/tx/164b0f30790e28cfb768dccf840f5215d25d21570f7ff9b9dcfa0390dfad9457) (ledger `6056917`, `successful: true`) |
+| **Live Cross-Chain Solana Devnet TX (Signed by NEAR MPC)** | [`5RHT7sQ8yZhyFppY2rsvwnceqrGAu8kSwg7KRpanU4ZhH5H9Tqku3D8LzzB9ReMn68hUotseo9BJoHZedDxkJ5tx`](https://explorer.solana.com/tx/5RHT7sQ8yZhyFppY2rsvwnceqrGAu8kSwg7KRpanU4ZhH5H9Tqku3D8LzzB9ReMn68hUotseo9BJoHZedDxkJ5tx?cluster=devnet) (NEAR TX [`9Ffw95YL...s25Tx`](https://explorer.testnet.near.org/transactions/9Ffw95YLWSnck4AXucGeajfwzwviAR7vb65pmRSs25Tx)) |
 
 ---
 

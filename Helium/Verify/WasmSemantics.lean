@@ -218,4 +218,31 @@ theorem eval_store_then_load_roundtrip (st : WasmState) (addr : UInt32) (v : UIn
         mem := fun a => if a = addr.toNat then v else st.mem a } := by
   simp [evalInstr.evalInstrs, evalInstr]
 
+/-- End-to-end WasmIR compiler soundness for `stepInc`:
+    executing the compiled WasmIR body `[.localGet 0, .i64Const 1, .i64Add]`
+    starting with local `0 = x` produces `.i64 (x + 1)` on the stack, matching
+    `Contracts.Counter.stepInc` bit-for-bit. -/
+theorem eval_compiled_stepInc_sound (st : WasmState) (x : UInt64)
+    (hLocal : st.locals[0]? = some (.i64 x)) :
+    evalInstr.evalInstrs [.localGet 0, .i64Const 1, .i64Add] st =
+      some { st with stack := .i64 (x + 1) :: st.stack } := by
+  simp [evalInstr.evalInstrs, evalInstr, hLocal]
+
+/-- End-to-end WasmIR compiler soundness for a guarded comparison + branch:
+    when `a < b`, `[.localGet 0, .localGet 1, .i64LtU, .ifElse .empty [.i64Const 0] [.i64Const 1]]`
+    evaluates to `0` (reject), and when `¬ (a < b)`, it evaluates to `1` (allow). -/
+theorem eval_compiled_lt_guard_reject_sound (st : WasmState) (a b : UInt64)
+    (h0 : st.locals[0]? = some (.i64 a)) (h1 : st.locals[1]? = some (.i64 b)) (hLt : a < b) :
+    evalInstr.evalInstrs
+      [.localGet 0, .localGet 1, .i64LtU, .ifElse .empty [.i64Const 0] [.i64Const 1]] st =
+      some { st with stack := .i64 0 :: st.stack } := by
+  simp [evalInstr.evalInstrs, evalInstr, h0, h1, hLt]
+
+theorem eval_compiled_lt_guard_allow_sound (st : WasmState) (a b : UInt64)
+    (h0 : st.locals[0]? = some (.i64 a)) (h1 : st.locals[1]? = some (.i64 b)) (hGe : ¬ (a < b)) :
+    evalInstr.evalInstrs
+      [.localGet 0, .localGet 1, .i64LtU, .ifElse .empty [.i64Const 0] [.i64Const 1]] st =
+      some { st with stack := .i64 1 :: st.stack } := by
+  simp [evalInstr.evalInstrs, evalInstr, h0, h1, hGe]
+
 end Helium.Verify

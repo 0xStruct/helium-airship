@@ -12,7 +12,7 @@ Write your protocol math, risk engine, bridge guardrail, or cryptographic precom
 - **CosmWasm v8** (`allocate`/`deallocate`/`interface_version_8`)
 - **Pure / Browser WASM** (`helium_pure.wasm`, 0 imports + TypeScript `.d.ts` for bit-exact frontend ↔ on-chain parity)
 
-> **Formal Verification Audit:** **105 kernel-checked Lean 4 theorems · 0 `sorry` · 0 custom axioms** (verified via `scripts/check_axioms.lean`).
+> **Formal Verification Audit:** **108 kernel-checked Lean 4 theorems · 0 `sorry` · 0 custom axioms** (verified via `scripts/check_axioms.lean`).
 
 ---
 
@@ -65,6 +65,7 @@ Full deployment manifest, gas costs, and explorer links are in [DEPLOYMENTS.md](
   - `mpc.helium-airship-01.testnet` (`near_mpc_guard.wasm` — `3,831 B`, ECDSA + EdDSA `v1.signer-prod.testnet` CPI guard):
     - **Arbitrum Sepolia (ECDSA `domain_id = 0`):** [`0x26b77c...c89b6`](https://sepolia.arbiscan.io/tx/0x26b77c8d71955a8878bd7c6111899346aa7a7d53e790ab58db9f27c00adc89b6) (`from: 0xa976...9c62`, `status: 0x1`)
     - **Stellar Testnet (EdDSA `domain_id = 1`):** [`164b0f30...9457`](https://stellar.expert/explorer/testnet/tx/164b0f30790e28cfb768dccf840f5215d25d21570f7ff9b9dcfa0390dfad9457) (ledger `6056917`, `successful: true`)
+    - **Solana Devnet (EdDSA `domain_id = 1`):** [`5RHT7sQ8...DxkJ5tx`](https://explorer.solana.com/tx/5RHT7sQ8yZhyFppY2rsvwnceqrGAu8kSwg7KRpanU4ZhH5H9Tqku3D8LzzB9ReMn68hUotseo9BJoHZedDxkJ5tx?cluster=devnet) (NEAR TX [`9Ffw95YL...s25Tx`](https://explorer.testnet.near.org/transactions/9Ffw95YLWSnck4AXucGeajfwzwviAR7vb65pmRSs25Tx))
 - **Stellar Soroban Testnet (2 contracts):**
   - `CCCZTSFRBWTYKUHGLGH2V4FC5PCUPMZTCF6IAQ6R4OWHPXRS6QRYYWE5` (`soroban_circuit_breaker.wasm` — live `global_supply() → 0`)
   - `CDI7CY6JTFXW7YQTQR6W2KDMNTLNZH45NCSFRKNBWE27US7W4NLBK73S` (`soroban_math.wasm` — live `get_amount_out(1000, 100000, 100000, 30) → 987`)
@@ -92,7 +93,7 @@ python3 scripts/helium.py test
 ```
 
 ## Starter Kits & Airship Fleet
-- [Airship 1: Robinhood Chain RWA Equity Guardrails](kits/robinhood-airship/README.md)
+- [Airship 1: Robinhood Chain RWA Equity Guardrails](kits/robinhood-airship/README.md) · [Interactive Robinhood Demo](robinhood/README.md)
 - [Airship 2: Arbitrum Orbit Zero-Fork Genesis Precompile Pack](kits/orbit-airship/README.md)
 - [Airship 3: Arbitrum Core BOLD Semantics & DeFi Parity](kits/arbitrum-core-airship/README.md)
 - [Airship 4: NEAR Intents & Chain Signatures (`v1.signer` MPC)](kits/near-intents-airship/README.md)

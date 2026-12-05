@@ -120,7 +120,10 @@ def theoremsToAudit : List Name := [
   ``Helium.Verify.eval_i64Eq_zero_false_preserves,
   ``Helium.Verify.eval_guard_branch_zero_short_circuits,
   ``Helium.Verify.eval_guard_branch_nonzero_takes_then,
-  ``Helium.Verify.eval_store_then_load_roundtrip
+  ``Helium.Verify.eval_store_then_load_roundtrip,
+  ``Helium.Verify.eval_compiled_stepInc_sound,
+  ``Helium.Verify.eval_compiled_lt_guard_reject_sound,
+  ``Helium.Verify.eval_compiled_lt_guard_allow_sound
 ]
 
 def main : IO UInt32 := do
