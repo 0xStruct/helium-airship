@@ -8,3 +8,4 @@ import CircuitBreaker.State
 import CircuitBreaker.WasmBuilder
 import CircuitBreaker.LcnfBreaker
 import Crypto.Poseidon
+import Crypto.Field25519

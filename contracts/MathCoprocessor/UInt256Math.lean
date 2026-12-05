@@ -19,16 +19,16 @@ def buildUInt256Entrypoint : FuncDef :=
   -- Locals: 0=argsLen(i32), 1=sel(i32),
   --         2..5 = a (w0..w3), 6..9 = b (w0..w3), 10..13 = res (w0..w3), 14 = carry/borrow (i64), 15 = tmp (i64)
   let adcLimb (aLoc bLoc rLoc cLoc : Nat) : List Instr := [
-    .localGet aLoc, .localGet bLoc, .i64Add, .localTee 15,
-    .localGet aLoc, .i64LtU, .i64ExtendI32U,
-    .localGet 15, .localGet cLoc, .i64Add, .localTee rLoc,
-    .localGet 15, .i64LtU, .i64ExtendI32U,
+    .localGet aLoc, .localGet bLoc, .i64Add, .localSet 15,
+    .localGet 15, .localGet aLoc, .i64LtU, .i64ExtendI32U,
+    .localGet 15, .localGet cLoc, .i64Add, .localSet rLoc,
+    .localGet rLoc, .localGet 15, .i64LtU, .i64ExtendI32U,
     .i64Add, .localSet cLoc
   ]
   let sbbLimb (aLoc bLoc rLoc bOutLoc : Nat) : List Instr := [
-    .localGet aLoc, .localGet bLoc, .i64Sub, .localTee 15,
+    .localGet aLoc, .localGet bLoc, .i64Sub, .localSet 15,
     .localGet aLoc, .localGet bLoc, .i64LtU, .i64ExtendI32U,
-    .localGet 15, .localGet bOutLoc, .i64Sub, .localTee rLoc,
+    .localGet 15, .localGet bOutLoc, .i64Sub, .localSet rLoc,
     .localGet 15, .localGet bOutLoc, .i64LtU, .i64ExtendI32U,
     .i64Add, .localSet bOutLoc
   ]

@@ -132,7 +132,8 @@ def main (args : List String) : IO UInt32 := do
     { module := `CircuitBreaker.State },
     { module := `CircuitBreaker.WasmBuilder },
     { module := `CircuitBreaker.LcnfBreaker },
-    { module := `Crypto.Poseidon }
+    { module := `Crypto.Poseidon },
+    { module := `Crypto.Field25519 }
   ] {}
 
   let baseIdx := standardImports.length
@@ -313,6 +314,11 @@ def main (args : List String) : IO UInt32 := do
   ]
   emitContractModule outDir "poseidon.wasm" "IVerifiedPoseidon" "IVerifiedPoseidon.sol"
     standardImports (posFns ++ [posEntry]) (baseIdx + posFns.length) Contracts.Crypto.Poseidon.abiMethods
+
+  -- 9b. Curve25519 Field Arithmetic Precompile (addMod25519 / subMod25519)
+  let f25519Entry := Contracts.Crypto.Field25519.buildField25519Entrypoint
+  emitContractModule outDir "field25519.wasm" "IVerifiedField25519" "IVerifiedField25519.sol"
+    standardImports [f25519Entry] baseIdx Contracts.Crypto.Field25519.abiMethods
 
   -- 10. Multi-WASM Target #2: Pure / Browser WASM (0 host imports + TypeScript .d.ts)
   let pureDeps := [

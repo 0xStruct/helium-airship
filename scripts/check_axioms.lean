@@ -34,7 +34,10 @@ def theoremsToAudit : List Name := [
   ``Contracts.CircuitBreaker.replay_always_rejected,
   ``Contracts.CircuitBreaker.unauthorized_cannot_unpause,
   ``Contracts.Crypto.Poseidon.canon_lt,
-  ``Contracts.Crypto.Poseidon.poseidonPerm_base
+  ``Contracts.Crypto.Poseidon.poseidonPerm_base,
+  ``Contracts.Crypto.Field25519.P25519_toNat,
+  ``Contracts.Crypto.Field25519.addMod_no_overflow,
+  ``Contracts.Crypto.Field25519.addMod_sum_lt_two_p
 ]
 
 def main : IO UInt32 := do
