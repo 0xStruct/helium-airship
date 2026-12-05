@@ -1,6 +1,6 @@
 .lake/
 build/
-runner/target/
+target/
 *.olean
 *.ilean
 *.c
