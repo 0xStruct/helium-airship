@@ -443,4 +443,10 @@ def main (args : List String) : IO UInt32 := do
   IO.FS.writeBinFile s!"{outDir}/near_math.wasm" nearBytes
   IO.println s!"Emitted {outDir}/near_math.wasm ({nearBytes.size} bytes, NEAR register/Borsh ABI)"
 
+  -- 13b. Full Stateful NEAR CircuitBreaker (Twin Guardrail for Arbitrum <-> NEAR bridge)
+  let nearCbMod := Helium.Target.Near.buildNearCircuitBreakerModule
+  let nearCbBytes := emitWasm nearCbMod
+  IO.FS.writeBinFile s!"{outDir}/near_circuit_breaker.wasm" nearCbBytes
+  IO.println s!"Emitted {outDir}/near_circuit_breaker.wasm ({nearCbBytes.size} bytes, NEAR stateful CircuitBreaker)"
+
   return 0

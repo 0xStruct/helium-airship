@@ -45,7 +45,8 @@ def theoremsToAudit : List Name := [
   ``Helium.Verify.eval_i64Sub_preserves,
   ``Helium.Verify.eval_i64Mul_preserves,
   ``Helium.Verify.eval_stepInc_preserves,
-  ``Helium.Verify.eval_ifElse_preserves
+  ``Helium.Verify.eval_ifElse_preserves,
+  ``Contracts.Bridge.decode_encode_packet
 ]
 
 def main : IO UInt32 := do

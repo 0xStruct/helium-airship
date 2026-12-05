@@ -4,33 +4,276 @@ namespace Helium.Target.Near
 
 open Helium.IR
 
-/-- Standard NEAR Protocol `"env"` register-based host imports. -/
+/-- Full NEAR Protocol `"env"` register-based host imports for stateful contracts. -/
 def nearImports : List ImportFunc := [
   { modName := "env", fieldName := "input",
-    sig := { params := [.i64], results := [] } },           -- 0
+    sig := { params := [.i64], results := [] } },                        -- 0
   { modName := "env", fieldName := "read_register",
-    sig := { params := [.i64, .i64], results := [] } },     -- 1
+    sig := { params := [.i64, .i64], results := [] } },                  -- 1
   { modName := "env", fieldName := "value_return",
-    sig := { params := [.i64, .i64], results := [] } }      -- 2
+    sig := { params := [.i64, .i64], results := [] } },                  -- 2
+  { modName := "env", fieldName := "storage_read",
+    sig := { params := [.i64, .i64, .i64], results := [.i64] } },        -- 3
+  { modName := "env", fieldName := "storage_write",
+    sig := { params := [.i64, .i64, .i64, .i64, .i64], results := [.i64] } }, -- 4
+  { modName := "env", fieldName := "storage_has_key",
+    sig := { params := [.i64, .i64], results := [.i64] } },              -- 5
+  { modName := "env", fieldName := "predecessor_account_id",
+    sig := { params := [.i64], results := [] } },                        -- 6
+  { modName := "env", fieldName := "register_len",
+    sig := { params := [.i64], results := [.i64] } },                    -- 7
+  { modName := "env", fieldName := "block_timestamp",
+    sig := { params := [], results := [.i64] } },                        -- 8
+  { modName := "env", fieldName := "keccak256",
+    sig := { params := [.i64, .i64, .i64], results := [] } },            -- 9
+  { modName := "env", fieldName := "panic_utf8",
+    sig := { params := [.i64, .i64], results := [] } }                   -- 10
 ]
 
-/-- Wrap a compiled Lean `UInt64^n -> UInt64` function with NEAR's register + Borsh LE ABI:
-    reads `numParams * 8` little-endian bytes from register 0 -> `0x0000`, calls `innerIdx`,
-    stores the 8-byte LE `u64` result at `0x1000`, and calls `env.value_return(8, 0x1000)`. -/
+namespace NearHook
+def input : Nat := 0
+def readRegister : Nat := 1
+def valueReturn : Nat := 2
+def storageRead : Nat := 3
+def storageWrite : Nat := 4
+def storageHasKey : Nat := 5
+def predecessorAccountId : Nat := 6
+def registerLen : Nat := 7
+def blockTimestamp : Nat := 8
+def keccak256 : Nat := 9
+def panicUtf8 : Nat := 10
+end NearHook
+
+-- Static linear memory map for heap-free NEAR contracts:
+-- 0x0000..0x0FFF : Borsh input buffer
+-- 0x1000..0x1FFF : Borsh return buffer
+-- 0x2000..0x20FF : storage key scratch (8 bytes for scalar slots, 32 bytes for nonce hash)
+-- 0x2100..0x21FF : storage value scratch (8 bytes LE u64, or up to 64 bytes for admin AccountId)
+-- 0x2200..0x22FF : predecessor_account_id scratch (up to 64 bytes)
+-- 0x2300..0x23FF : panic message scratch
+
+/-- Wrap a compiled Lean `UInt64^n -> UInt64` function with NEAR's register + Borsh LE ABI. -/
 def wrapNearBorshFn (exportName : String) (numParams : Nat) (innerIdx : Nat) : FuncDef :=
   let loadArgs := (List.range numParams).flatMap fun i =>
     [.i32Const 0x0000, .i64Load 3 (i * 8)]
   let body := [
-    .i64Const 0, .call 0,                   -- env.input(0)
-    .i64Const 0, .i64Const 0x0000, .call 1  -- env.read_register(0, 0x0000)
+    .i64Const 0, .call NearHook.input,
+    .i64Const 0, .i64Const 0x0000, .call NearHook.readRegister
   ] ++ [.i32Const 0x1000] ++ loadArgs ++ [
     .call innerIdx,
-    .i64Store 3 0,                          -- mem[0x1000..0x1008] = result (LE u64)
-    .i64Const 8, .i64Const 0x1000, .call 2  -- env.value_return(8, 0x1000)
+    .i64Store 3 0,
+    .i64Const 8, .i64Const 0x1000, .call NearHook.valueReturn
   ]
   { name := exportName
     sig := { params := [], results := [] }
     locals := []
     body := body }
+
+private def emitNearPanic : List Instr :=
+  [.i64Const 0, .i64Const 0x2300, .call NearHook.panicUtf8, .unreachable]
+
+private def emitLoadSlotU64 (slot : UInt64) (dstLocal : Nat) : List Instr := [
+  .i32Const 0x2000, .i64Const slot, .i64Store 3 0,
+  .i64Const 8, .i64Const 0x2000, .i64Const 1, .call NearHook.storageRead,
+  .i64Const 1, .i64Eq,
+  .ifElse .empty [
+    .i64Const 1, .i64Const 0x2100, .call NearHook.readRegister,
+    .i32Const 0x2100, .i64Load 3 0, .localSet dstLocal
+  ] [
+    .i64Const 0, .localSet dstLocal
+  ]
+]
+
+private def emitStoreSlotU64 (slot : UInt64) (srcLocal : Nat) : List Instr := [
+  .i32Const 0x2000, .i64Const slot, .i64Store 3 0,
+  .i32Const 0x2100, .localGet srcLocal, .i64Store 3 0,
+  .i64Const 8, .i64Const 0x2000, .i64Const 8, .i64Const 0x2100, .i64Const 2,
+  .call NearHook.storageWrite, .drop
+]
+
+/-- Require `predecessor_account_id() == admin` (stored at slot 0 as 32-byte keccak256 hash).
+    If `allowInit = true` and slot 0 is absent, initializes `admin = keccak256(predecessor_account_id)`. -/
+private def emitRequireAdmin (allowInit : Bool) (lenLocal : Nat) : List Instr :=
+  let hashPred : List Instr := [
+    .i64Const 3, .call NearHook.predecessorAccountId,
+    .i64Const 3, .call NearHook.registerLen, .localSet lenLocal,
+    .i64Const 3, .i64Const 0x2200, .call NearHook.readRegister,
+    .localGet lenLocal, .i64Const 0x2200, .i64Const 4, .call NearHook.keccak256,
+    .i64Const 4, .i64Const 0x2200, .call NearHook.readRegister
+  ]
+  let isEq32 : List Instr := [0, 8, 16, 24].foldl (fun acc off =>
+    let c := [.i32Const 0x2100, .i64Load 3 off, .i32Const 0x2200, .i64Load 3 off, .i64Eq]
+    if acc.isEmpty then c else acc ++ c ++ [.i32And]) []
+  let storeAdmin : List Instr := [
+    .i32Const 0x2000, .i64Const 0, .i64Store 3 0,
+    .i64Const 8, .i64Const 0x2000, .i64Const 32, .i64Const 0x2200, .i64Const 2,
+    .call NearHook.storageWrite, .drop
+  ]
+  hashPred ++ [
+    .i32Const 0x2000, .i64Const 0, .i64Store 3 0,
+    .i64Const 8, .i64Const 0x2000, .i64Const 1, .call NearHook.storageRead,
+    .i64Const 1, .i64Eq,
+    .ifElse .empty (
+      [.i64Const 1, .i64Const 0x2100, .call NearHook.readRegister]
+      ++ isEq32 ++ [.i32Eqz, .ifElse .empty emitNearPanic []]
+    ) (
+      if allowInit then storeAdmin else emitNearPanic
+    )
+  ]
+
+/-- Build full stateful NEAR `CircuitBreaker` WASM module sharing the exact same
+    invariants and state model as Arbitrum Stylus `CircuitBreaker`. -/
+def buildNearCircuitBreakerModule : WasmModule :=
+  -- Methods:
+  -- 0: set_limits(cap: u64, window_limit: u64, window_duration: u64) [24B Borsh]
+  -- 1: check_and_record_mint(nonce: [u8;32], amount: u64) [40B Borsh]
+  -- 2: check_and_record_outflow(nonce: [u8;32], amount: u64) [40B Borsh]
+  -- 3: emergency_pause()
+  -- 4: unpause()
+  -- 5: global_supply() -> u64
+  -- 6: is_paused() -> u64
+  -- 7: remaining_window_capacity() -> u64
+  let setLimitsFn : FuncDef := {
+    name := "set_limits", sig := { params := [], results := [] }
+    locals := List.replicate 7 .i64
+    -- locals: 0=len, 1=cap, 2=wLim, 3=wDur, 4=supply, 5=wOut
+    body := List.flatten [
+      emitRequireAdmin true 0,
+      [.i64Const 0, .call NearHook.input, .i64Const 0, .i64Const 0x0000, .call NearHook.readRegister,
+       .i32Const 0x0000, .i64Load 3 0,  .localSet 1,
+       .i32Const 0x0000, .i64Load 3 8,  .localSet 2,
+       .i32Const 0x0000, .i64Load 3 16, .localSet 3],
+      emitLoadSlotU64 2 4,
+      emitLoadSlotU64 7 5,
+      [.localGet 1, .localGet 4, .i64LtU, .ifElse .empty emitNearPanic [],
+       .localGet 2, .localGet 5, .i64LtU, .ifElse .empty emitNearPanic [],
+       .localGet 3, .i64Eqz, .ifElse .empty emitNearPanic []],
+      emitStoreSlotU64 3 1,
+      emitStoreSlotU64 5 2,
+      emitStoreSlotU64 4 3
+    ]
+  }
+
+  let checkNonceAndHash : List Instr := [
+    -- Copy 32-byte nonce from 0x0000..0x0020 and tag byte 8 at 0x0020 -> keccak256 into 0x2000
+    .i32Const 0x0000, .i64Const 8, .i64Store 3 32,
+    .i64Const 40, .i64Const 0x0000, .i64Const 5, .call NearHook.keccak256,
+    .i64Const 5, .i64Const 0x2000, .call NearHook.readRegister,
+    .i64Const 32, .i64Const 0x2000, .call NearHook.storageHasKey,
+    .i64Const 0, .i64Ne, .ifElse .empty emitNearPanic []
+  ]
+
+  let markNonceUsed : List Instr := [
+    .i64Const 5, .i64Const 0x2000, .call NearHook.readRegister,
+    .i32Const 0x2100, .i64Const 1, .i64Store 3 0,
+    .i64Const 32, .i64Const 0x2000, .i64Const 8, .i64Const 0x2100, .i64Const 2,
+    .call NearHook.storageWrite, .drop
+  ]
+
+  let mintFn : FuncDef := {
+    name := "check_and_record_mint", sig := { params := [], results := [] }
+    locals := List.replicate 6 .i64
+    -- locals: 0=paused, 1=amount, 2=supply, 3=cap, 4=next
+    body := List.flatten [
+      emitLoadSlotU64 1 0,
+      [.localGet 0, .i64Const 0, .i64Ne, .ifElse .empty emitNearPanic [],
+       .i64Const 0, .call NearHook.input, .i64Const 0, .i64Const 0x0000, .call NearHook.readRegister,
+       .i32Const 0x0000, .i64Load 3 32, .localSet 1],
+      checkNonceAndHash,
+      emitLoadSlotU64 2 2,
+      emitLoadSlotU64 3 3,
+      [.localGet 2, .localGet 1, .i64Add, .localTee 4,
+       .localGet 2, .i64LtU, .ifElse .empty emitNearPanic [],
+       .localGet 4, .localGet 3, .i64GtU, .ifElse .empty emitNearPanic []],
+      emitStoreSlotU64 2 4,
+      markNonceUsed
+    ]
+  }
+
+  let outflowFn : FuncDef := {
+    name := "check_and_record_outflow", sig := { params := [], results := [] }
+    locals := List.replicate 9 .i64
+    -- locals: 0=paused, 1=amount, 2=supply, 3=wDur, 4=wLim, 5=wStart, 6=wOut, 7=nowSec, 8=nextOut
+    body := List.flatten [
+      emitLoadSlotU64 1 0,
+      [.localGet 0, .i64Const 0, .i64Ne, .ifElse .empty emitNearPanic [],
+       .i64Const 0, .call NearHook.input, .i64Const 0, .i64Const 0x0000, .call NearHook.readRegister,
+       .i32Const 0x0000, .i64Load 3 32, .localSet 1],
+      checkNonceAndHash,
+      emitLoadSlotU64 2 2,
+      [.localGet 1, .localGet 2, .i64GtU, .ifElse .empty emitNearPanic []],
+      emitLoadSlotU64 4 3,
+      emitLoadSlotU64 5 4,
+      emitLoadSlotU64 6 5,
+      emitLoadSlotU64 7 6,
+      -- NEAR block_timestamp is in nanoseconds -> convert to seconds
+      [.call NearHook.blockTimestamp, .i64Const 1000000000, .i64DivU, .localSet 7,
+       .localGet 7, .localGet 5, .localGet 3, .i64Add, .i64GeU,
+       .ifElse .empty [.localGet 7, .localSet 5, .i64Const 0, .localSet 6] [],
+       .localGet 6, .localGet 1, .i64Add, .localTee 8,
+       .localGet 6, .i64LtU, .ifElse .empty emitNearPanic [],
+       .localGet 8, .localGet 4, .i64GtU, .ifElse .empty emitNearPanic [],
+       .localGet 2, .localGet 1, .i64Sub, .localSet 2],
+      emitStoreSlotU64 2 2,
+      emitStoreSlotU64 6 5,
+      emitStoreSlotU64 7 8,
+      markNonceUsed
+    ]
+  }
+
+  let pauseFn : FuncDef := {
+    name := "emergency_pause", sig := { params := [], results := [] }
+    locals := [.i64, .i64]
+    body := emitRequireAdmin false 0 ++ [.i64Const 1, .localSet 1] ++ emitStoreSlotU64 1 1
+  }
+
+  let unpauseFn : FuncDef := {
+    name := "unpause", sig := { params := [], results := [] }
+    locals := [.i64, .i64]
+    body := emitRequireAdmin false 0 ++ [.i64Const 0, .localSet 1] ++ emitStoreSlotU64 1 1
+  }
+
+  let viewSlot (name : String) (slot : UInt64) : FuncDef := {
+    name := name, sig := { params := [], results := [] }
+    locals := [.i64]
+    body := emitLoadSlotU64 slot 0 ++ [
+      .i32Const 0x1000, .localGet 0, .i64Store 3 0,
+      .i64Const 8, .i64Const 0x1000, .call NearHook.valueReturn
+    ]
+  }
+
+  let remCapFn : FuncDef := {
+    name := "remaining_window_capacity", sig := { params := [], results := [] }
+    locals := List.replicate 6 .i64
+    body := List.flatten [
+      emitLoadSlotU64 4 0, emitLoadSlotU64 5 1, emitLoadSlotU64 6 2, emitLoadSlotU64 7 3,
+      [.call NearHook.blockTimestamp, .i64Const 1000000000, .i64DivU, .localSet 4,
+       .localGet 4, .localGet 2, .localGet 0, .i64Add, .i64GeU,
+       .ifElse .empty [.i64Const 0, .localSet 3] [],
+       .i32Const 0x1000,
+       .localGet 1, .localGet 3, .i64GtU,
+       .ifElse (.val .i64) [.localGet 1, .localGet 3, .i64Sub] [.i64Const 0],
+       .i64Store 3 0,
+       .i64Const 8, .i64Const 0x1000, .call NearHook.valueReturn]
+    ]
+  }
+
+  let base := nearImports.length
+  let funcs := [setLimitsFn, mintFn, outflowFn, pauseFn, unpauseFn,
+                viewSlot "global_supply" 2, viewSlot "is_paused" 1, remCapFn]
+  { imports := nearImports
+    funcs := funcs
+    memoryPages := 1
+    exports := [
+      { name := "set_limits", desc := .func base },
+      { name := "check_and_record_mint", desc := .func (base + 1) },
+      { name := "check_and_record_outflow", desc := .func (base + 2) },
+      { name := "emergency_pause", desc := .func (base + 3) },
+      { name := "unpause", desc := .func (base + 4) },
+      { name := "global_supply", desc := .func (base + 5) },
+      { name := "is_paused", desc := .func (base + 6) },
+      { name := "remaining_window_capacity", desc := .func (base + 7) },
+      { name := "memory", desc := .memory 0 }
+    ] }
 
 end Helium.Target.Near
