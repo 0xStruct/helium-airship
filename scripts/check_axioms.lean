@@ -46,6 +46,11 @@ def theoremsToAudit : List Name := [
   ``Helium.Verify.eval_i64Mul_preserves,
   ``Helium.Verify.eval_stepInc_preserves,
   ``Helium.Verify.eval_ifElse_preserves,
+  ``Helium.Verify.eval_i64DivU_preserves,
+  ``Helium.Verify.eval_i64DivU_zero_traps,
+  ``Helium.Verify.eval_i64Store_i64Load_same,
+  ``Helium.Verify.eval_i64Store_i64Load_other,
+  ``Helium.Verify.eval_localSet_localGet,
   ``Contracts.Bridge.decode_encode_packet,
   -- Kit 1: Verified Ed25519 & NIST P-256 (secp256r1 / WebAuthn Passkey)
   ``Contracts.Crypto.Ed25519.ed25519_bx_toNat,

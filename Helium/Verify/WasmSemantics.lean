@@ -10,15 +10,19 @@ inductive Val where
   | i64 (v : UInt64)
   deriving BEq, DecidableEq, Repr
 
-/-- Abstract WASM stack-machine state (value stack + local variable frame). -/
+/-- Abstract WASM stack-machine state (value stack + local variable frame + linear memory). -/
 structure WasmState where
   stack : List Val
   locals : Array Val
-  deriving Repr
+  mem : Nat → UInt64 := fun _ => 0
 
-/-- Big-step operational semantics for Helium's core scalar & control-flow IR. -/
+/-- Big-step operational semantics for Helium's core scalar, memory & control-flow IR. -/
 def evalInstr : Instr → WasmState → Option WasmState
   | .nop, st => some st
+  | .drop, st =>
+    match st.stack with
+    | _ :: rest => some { st with stack := rest }
+    | [] => none
   | .i32Const v, st => some { st with stack := .i32 v :: st.stack }
   | .i64Const v, st => some { st with stack := .i64 v :: st.stack }
   | .localGet idx, st =>
@@ -28,10 +32,21 @@ def evalInstr : Instr → WasmState → Option WasmState
   | .localSet idx, st =>
     match st.stack with
     | v :: rest =>
-      if idx < st.locals.size then
-        some { stack := rest, locals := st.locals.set! idx v }
+      if h : idx < st.locals.size then
+        some { st with stack := rest, locals := st.locals.set ⟨idx, h⟩ v }
       else none
     | [] => none
+  | .i64Load _ off, st =>
+    match st.stack with
+    | .i32 addr :: rest =>
+      some { st with stack := .i64 (st.mem (addr.toNat + off)) :: rest }
+    | _ => none
+  | .i64Store _ off, st =>
+    match st.stack with
+    | .i64 val :: .i32 addr :: rest =>
+      let target := addr.toNat + off
+      some { st with stack := rest, mem := fun a => if a == target then val else st.mem a }
+    | _ => none
   | .i64Add, st =>
     match st.stack with
     | .i64 b :: .i64 a :: rest => some { st with stack := .i64 (a + b) :: rest }
@@ -110,5 +125,38 @@ theorem eval_ifElse_preserves (st : WasmState) (c : UInt32) (tBody eBody : List 
     evalInstr (.ifElse .empty tBody eBody) { st with stack := .i32 c :: st.stack } =
       if c != 0 then evalInstr.evalInstrs tBody st else evalInstr.evalInstrs eBody st := by
   simp [evalInstr]
+
+theorem eval_i64DivU_preserves (st : WasmState) (i j : Nat) (a b : UInt64)
+    (hi : st.locals[i]? = some (.i64 a)) (hj : st.locals[j]? = some (.i64 b)) (hb : b ≠ 0) :
+    evalInstr.evalInstrs [.localGet i, .localGet j, .i64DivU] st =
+      some { st with stack := .i64 (a / b) :: st.stack } := by
+  simp [evalInstr.evalInstrs, evalInstr, hi, hj, hb]
+
+theorem eval_i64DivU_zero_traps (st : WasmState) (a : UInt64) (rest : List Val) :
+    evalInstr .i64DivU { st with stack := .i64 0 :: .i64 a :: rest } = none := by
+  simp [evalInstr]
+
+theorem eval_i64Store_i64Load_same (st : WasmState) (addr : UInt32) (off : Nat) (v : UInt64) :
+    evalInstr.evalInstrs [.i32Const addr, .i64Const v, .i64Store 3 off, .i32Const addr, .i64Load 3 off] st =
+      some { st with
+        stack := .i64 v :: st.stack,
+        mem := fun a => if a == addr.toNat + off then v else st.mem a } := by
+  simp [evalInstr.evalInstrs, evalInstr]
+
+theorem eval_i64Store_i64Load_other (st : WasmState) (a1 a2 : UInt32) (o1 o2 : Nat) (v : UInt64)
+    (hne : a2.toNat + o2 ≠ a1.toNat + o1) :
+    evalInstr.evalInstrs [.i32Const a1, .i64Const v, .i64Store 3 o1, .i32Const a2, .i64Load 3 o2] st =
+      some { st with
+        stack := .i64 (st.mem (a2.toNat + o2)) :: st.stack,
+        mem := fun a => if a == a1.toNat + o1 then v else st.mem a } := by
+  simp [evalInstr.evalInstrs, evalInstr, hne]
+
+theorem eval_localSet_localGet (st : WasmState) (idx : Nat) (v : Val) (hlt : idx < st.locals.size) :
+    evalInstr.evalInstrs [.localSet idx, .localGet idx] { st with stack := v :: st.stack } =
+      some { st with stack := v :: st.stack, locals := st.locals.set ⟨idx, hlt⟩ v } := by
+  have hget : (st.locals.set ⟨idx, hlt⟩ v)[idx]? = some v := by
+    rw [Array.getElem?_eq_getElem (by simp [hlt])]
+    simp
+  simp [evalInstr.evalInstrs, evalInstr, hlt, hget]
 
 end Helium.Verify
