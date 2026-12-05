@@ -125,6 +125,8 @@ def main (args : List String) : IO UInt32 := do
     { module := `Counter.Counter },
     { module := `MathCoprocessor.VaultMath },
     { module := `MathCoprocessor.AmmMath },
+    { module := `MathCoprocessor.StableswapMath },
+    { module := `MathCoprocessor.ClmmMath },
     { module := `CircuitBreaker.State },
     { module := `CircuitBreaker.WasmBuilder }
   ] {}
@@ -190,5 +192,50 @@ def main (args : List String) : IO UInt32 := do
   let breakerEntry := Contracts.CircuitBreaker.buildCircuitBreakerEntrypoint
   emitContractModule outDir "circuit_breaker.wasm" "ICircuitBreaker" "ICircuitBreaker.sol"
     standardImports [breakerEntry] baseIdx Contracts.CircuitBreaker.abiMethods
+
+  -- 5. StableswapMath (Curve 2-token invariant)
+  let stableDeps := [
+    ``Helium.Math.mul64Hi,
+    ``Helium.Math.mul64Lo,
+    ``Helium.Math.div128Step,
+    ``Helium.Math.div128By64,
+    ``Helium.Math.mulDivDown,
+    ``Contracts.MathCoprocessor.StableswapMath.getDStep,
+    ``Contracts.MathCoprocessor.StableswapMath.getD,
+    ``Contracts.MathCoprocessor.StableswapMath.getYStep,
+    ``Contracts.MathCoprocessor.StableswapMath.getY
+  ]
+  let (stableFns, stableTbl) ← match ← compileModuleDefs env stableDeps baseIdx with
+    | .ok r => pure r
+    | .error e => IO.eprintln s!"StableswapMath compile error: {e}"; return 1
+  let stableEntry := buildStatelessDispatcher [
+    (0x7b3e6a11, 3, stableTbl.get! ``Contracts.MathCoprocessor.StableswapMath.getD),
+    (0x8c4f7b22, 3, stableTbl.get! ``Contracts.MathCoprocessor.StableswapMath.getY)
+  ]
+  emitContractModule outDir "stableswap_math.wasm" "IVerifiedStableswapMath" "IVerifiedStableswapMath.sol"
+    standardImports (stableFns ++ [stableEntry]) (baseIdx + stableFns.length) Contracts.MathCoprocessor.StableswapMath.abiMethods
+
+  -- 6. ClmmMath (Concentrated Liquidity Q32.32)
+  let clmmDeps := [
+    ``Helium.Math.mul64Hi,
+    ``Helium.Math.mul64Lo,
+    ``Helium.Math.div128Step,
+    ``Helium.Math.div128By64,
+    ``Helium.Math.mulDivDown,
+    ``Helium.Math.mulDivUp,
+    ``Contracts.MathCoprocessor.ClmmMath.minU64,
+    ``Contracts.MathCoprocessor.ClmmMath.maxU64,
+    ``Contracts.MathCoprocessor.ClmmMath.getAmount0Delta,
+    ``Contracts.MathCoprocessor.ClmmMath.getAmount1Delta
+  ]
+  let (clmmFns, clmmTbl) ← match ← compileModuleDefs env clmmDeps baseIdx with
+    | .ok r => pure r
+    | .error e => IO.eprintln s!"ClmmMath compile error: {e}"; return 1
+  let clmmEntry := buildStatelessDispatcher [
+    (0x9d5a1c33, 4, clmmTbl.get! ``Contracts.MathCoprocessor.ClmmMath.getAmount0Delta),
+    (0xae6b2d44, 4, clmmTbl.get! ``Contracts.MathCoprocessor.ClmmMath.getAmount1Delta)
+  ]
+  emitContractModule outDir "clmm_math.wasm" "IVerifiedClmmMath" "IVerifiedClmmMath.sol"
+    standardImports (clmmFns ++ [clmmEntry]) (baseIdx + clmmFns.length) Contracts.MathCoprocessor.ClmmMath.abiMethods
 
   return 0

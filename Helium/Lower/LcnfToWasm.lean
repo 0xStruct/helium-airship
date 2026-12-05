@@ -128,7 +128,10 @@ private def lowerPrimConst (name : Name) (retTy : ValType) (args : Array Arg) : 
     return some ((← emitLastTwo) ++ [.i64Shl])
   | ``HShiftRight.hShiftRight | ``UInt64.shiftRight | .str .anonymous "instHShiftRight" | .str .anonymous "instHShiftRightOfShiftRight" =>
     return some ((← emitLastTwo) ++ [.i64ShrU])
-  | ``BEq.beq | ``UInt64.decEq | ``Nat.beq | .str .anonymous "instBEqOfDecidableEq" =>
+  | .str .anonymous "instBEqOfDecidableEq" =>
+    if nonErased.size < 2 then return some [.i64Const 0]
+    else return some ((← emitLastTwo) ++ [.i64Eq])
+  | ``BEq.beq | ``UInt64.decEq | ``Nat.beq =>
     return some ((← emitLastTwo) ++ [.i64Eq])
   | .str .anonymous "instDecidableEqBool" =>
     return some ((← emitLastTwo) ++ [.i32Eq])

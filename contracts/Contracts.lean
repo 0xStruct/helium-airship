@@ -1,5 +1,7 @@
 import Counter.Counter
 import MathCoprocessor.VaultMath
 import MathCoprocessor.AmmMath
+import MathCoprocessor.StableswapMath
+import MathCoprocessor.ClmmMath
 import CircuitBreaker.State
 import CircuitBreaker.WasmBuilder

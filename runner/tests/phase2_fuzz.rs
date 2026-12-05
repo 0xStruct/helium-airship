@@ -163,3 +163,80 @@ fn fuzz_amm_math_5000_cases() {
     }
     println!("AmmMath: {} cases passed, avg fuel/call = {}", cases, total_fuel / (cases * 2));
 }
+
+#[test]
+fn fuzz_stableswap_math_1000_cases() {
+    let wasm_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../build/stableswap_math.wasm");
+    let mut config = Config::new();
+    config.consume_fuel(true);
+    let engine = Engine::new(&config).unwrap();
+    let module = Module::from_file(&engine, &wasm_path).unwrap();
+    let linker = setup_linker(&engine);
+
+    let mut rng = Rng(0xABCD_1234_5678_EF01);
+    let mut total_fuel = 0u64;
+    let cases = 1_000u64;
+
+    for i in 0..cases {
+        let x = (rng.next() % 1_000_000_000) + 1000;
+        let y = (rng.next() % 1_000_000_000) + 1000;
+        let amp = (rng.next() % 500) + 1;
+
+        let (d, f1) = call_wasm(&engine, &module, &linker, 0x7b3e6a11, &[x, y, amp]);
+        // Reference Curve getD in u128
+        let s = x as u128 + y as u128;
+        let ann = amp as u128 * 4;
+        let mut ref_d = s;
+        for _ in 0..64 {
+            let dp1 = (ref_d * ref_d) / (2 * x as u128);
+            let dp = (dp1 * ref_d) / (2 * y as u128);
+            let next_d = ((ann * s + 2 * dp) * ref_d) / ((ann - 1) * ref_d + 3 * dp);
+            let converged = if next_d >= ref_d { next_d - ref_d <= 1 } else { ref_d - next_d <= 1 };
+            ref_d = next_d;
+            if converged { break; }
+        }
+        assert_eq!(d, ref_d as u64, "getD mismatch at case {}", i);
+
+        // Test getY at xNew = x + x/10
+        let x_new = x + x / 10;
+        let (y_out, f2) = call_wasm(&engine, &module, &linker, 0x8c4f7b22, &[x_new, d, amp]);
+        assert!(y_out < y || x == y, "getY sanity check");
+        assert!(y_out > 0, "getY must be positive");
+        total_fuel += f1 + f2;
+    }
+    println!("StableswapMath: {} calls passed, avg fuel/call = {}", cases * 2, total_fuel / (cases * 2));
+}
+
+#[test]
+fn fuzz_clmm_math_2000_cases() {
+    let wasm_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../build/clmm_math.wasm");
+    let mut config = Config::new();
+    config.consume_fuel(true);
+    let engine = Engine::new(&config).unwrap();
+    let module = Module::from_file(&engine, &wasm_path).unwrap();
+    let linker = setup_linker(&engine);
+
+    let mut rng = Rng(0x9988_7766_5544_3322);
+    let mut total_fuel = 0u64;
+    let cases = 2_000u64;
+    let q32: u128 = 1u128 << 32;
+
+    for i in 0..cases {
+        let sa = (rng.next() % (1 << 34)) + (1 << 28);
+        let sb = sa + (rng.next() % (1 << 30)) + 1;
+        let liq = (rng.next() % (1 << 30)) + 1;
+
+        let (a0_down, f1) = call_wasm(&engine, &module, &linker, 0x9d5a1c33, &[sa, sb, liq, 0]);
+        let (a0_up, f2) = call_wasm(&engine, &module, &linker, 0x9d5a1c33, &[sb, sa, liq, 1]);
+        assert!(a0_up >= a0_down, "CLMM amount0 roundUp >= roundDown violated at {}", i);
+
+        let (a1_down, f3) = call_wasm(&engine, &module, &linker, 0xae6b2d44, &[sa, sb, liq, 0]);
+        let (a1_up, f4) = call_wasm(&engine, &module, &linker, 0xae6b2d44, &[sb, sa, liq, 1]);
+        let exp_a1_down = ((liq as u128 * (sb - sa) as u128) / q32) as u64;
+        assert_eq!(a1_down, exp_a1_down, "getAmount1Delta down mismatch at {}", i);
+        assert!(a1_up >= a1_down, "CLMM amount1 roundUp >= roundDown violated at {}", i);
+
+        total_fuel += f1 + f2 + f3 + f4;
+    }
+    println!("ClmmMath: {} calls passed, avg fuel/call = {}", cases * 4, total_fuel / (cases * 4));
+}
