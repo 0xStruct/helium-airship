@@ -45,13 +45,13 @@ def sorobanFnSpecXdr (name : String) (params : List String) (returnsU64 : Bool) 
 /-- Standard Soroban host imports (`l` = ledger storage, `x` = context, `a` = auth).
     Short 1-char module/field names match Soroban's canonical WASM host ABI (`env.json`). -/
 def sorobanImports : List ImportFunc := [
-  { modName := "l", fieldName := "0", -- put_contract_data(k: Val, v: Val, t: StorageType) -> VoidVal
+  { modName := "l", fieldName := "_", -- put_contract_data(k: Val, v: Val, t: StorageType) -> VoidVal
     sig := { params := [.i64, .i64, .i64], results := [.i64] } },     -- 0
-  { modName := "l", fieldName := "1", -- has_contract_data(k: Val, t: StorageType) -> BoolVal
+  { modName := "l", fieldName := "0", -- has_contract_data(k: Val, t: StorageType) -> BoolVal
     sig := { params := [.i64, .i64], results := [.i64] } },           -- 1
-  { modName := "l", fieldName := "2", -- get_contract_data(k: Val, t: StorageType) -> Val
+  { modName := "l", fieldName := "1", -- get_contract_data(k: Val, t: StorageType) -> Val
     sig := { params := [.i64, .i64], results := [.i64] } },           -- 2
-  { modName := "x", fieldName := "3", -- get_ledger_timestamp() -> U64Val
+  { modName := "x", fieldName := "4", -- get_ledger_timestamp() -> U64Val
     sig := { params := [], results := [.i64] } },                     -- 3
   { modName := "a", fieldName := "0", -- require_auth(addr: AddressVal) -> VoidVal
     sig := { params := [.i64], results := [.i64] } }                  -- 4

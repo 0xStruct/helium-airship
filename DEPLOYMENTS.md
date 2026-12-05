@@ -1,0 +1,45 @@
+# Helium Airship — Live Testnet Deployments
+
+All binaries below were compiled directly from Lean 4 by **Helium Airship** (zero LLVM, zero `sorry`, 37 audited theorems) and verified on public testnets.
+
+---
+
+## 1. NEAR Testnet (`near_circuit_breaker.wasm` — 2,635 B)
+
+| Field | Value |
+| :--- | :--- |
+| **Account / Contract** | `helium-airship-01.testnet` |
+| **Code Hash** | `137nz1uAEXjKa73MM9ub2qxasYDAgAiBVCDoJbTLL2Cu` |
+| **Deploy TX** | [`BtMtP2BjLeSkH48cB6VKoa6yftvYUeKg5zMfV2QYi97g`](https://explorer.testnet.near.org/transactions/BtMtP2BjLeSkH48cB6VKoa6yftvYUeKg5zMfV2QYi97g) (`0.774 Tgas` / `0.0000774 NEAR`) |
+| **Live Read Test** | `global_supply()` → `0` |
+| **Live Stateful TX (`set_limits`)** | [`2zVgFvLmC3LEum1ekZPWiGApTmikEycyPCgUZgVnHyvT`](https://explorer.testnet.near.org/transactions/2zVgFvLmC3LEum1ekZPWiGApTmikEycyPCgUZgVnHyvT) (`1.9 Tgas` / `0.0001815 NEAR`) |
+
+---
+
+## 2. Stellar Soroban Testnet (`soroban_circuit_breaker.wasm` — 1,960 B)
+
+| Field | Value |
+| :--- | :--- |
+| **Contract ID** | [`CCCZTSFRBWTYKUHGLGH2V4FC5PCUPMZTCF6IAQ6R4OWHPXRS6QRYYWE5`](https://lab.stellar.org/r/testnet/contract/CCCZTSFRBWTYKUHGLGH2V4FC5PCUPMZTCF6IAQ6R4OWHPXRS6QRYYWE5) |
+| **WASM Hash** | `2ac4f8ec486712b783409de0fc364bd310b791770b14ce30bf419ff526d09b46` |
+| **Deploy TX** | [`acf61ca2be32dd4bbcc3b44b7167002c0cfd5c070076f099244bfab6feda6bd1`](https://stellar.expert/explorer/testnet/tx/acf61ca2be32dd4bbcc3b44b7167002c0cfd5c070076f099244bfab6feda6bd1) |
+| **Live Read Test** | `global_supply()` → `0` |
+| **XDR Custom Sections** | `contractenvmetav0` (Protocol 21) + `contractspecv0` (8 typed functions) |
+
+---
+
+## 3. Arbitrum Sepolia (Stylus `0xEFF00000` + Brotli)
+
+Deployer: [`0x2d92b09531335cf41a0139f6ab529762932de7fb`](https://sepolia.arbiscan.io/address/0x2d92b09531335cf41a0139f6ab529762932de7fb)
+
+> **Note on Stylus Activation:** As of deployment, the Arbitrum Security Council has temporarily paused new `ArbWasm` activations on Arbitrum Sepolia (`activation gas charge = UINT64_MAX`). All 5 Stylus `0xEFF00000` + Brotli contracts are deployed on-chain, 100% bit-for-bit verified via `eth_getCode` + `helium_verify --onchain-hex`, and ready for one-command `cargo stylus activate --address <addr>` once activations resume.
+
+| Contract | On-Chain Size (`0xEFF00000` + Brotli) | Deploy Gas (Cost) | Contract Address | Deploy TX |
+| :--- | :---: | :---: | :--- | :--- |
+| **`amm_math`** | 1,621 B | 403,605 (`0.000040 ETH`) | [`0x36a8aaa0672c3b81824f9e356d1d49e580c19a37`](https://sepolia.arbiscan.io/address/0x36a8aaa0672c3b81824f9e356d1d49e580c19a37) | [`0xe6ec0e...87d352`](https://sepolia.arbiscan.io/tx/0xe6ec0e8a613282607f73955b253ab99103b32d4ffcba49b511ea6c2e2c87d352) |
+| **`vault_math`** | 1,010 B | 271,496 (`0.000027 ETH`) | [`0xf3e717668f2fb470e2c06f040958b7a50211b8a3`](https://sepolia.arbiscan.io/address/0xf3e717668f2fb470e2c06f040958b7a50211b8a3) | [`0xa8af0a...0a2c5e`](https://sepolia.arbiscan.io/tx/0xa8af0a431bea1bdacd1c2f3e227b4b8721457c86c792234157e3da9b180a2c5e) |
+| **`circuit_breaker`** | 925 B | 253,161 (`0.000025 ETH`) | [`0xcad1778576c60972f051e10d79e16111d7a0c4d5`](https://sepolia.arbiscan.io/address/0xcad1778576c60972f051e10d79e16111d7a0c4d5) | [`0xd1ad7d...b2c177`](https://sepolia.arbiscan.io/tx/0xd1ad7d2bb82a5c729553d78b8f80b9b61432976d244b6c81ec4aea7681b2c177) |
+| **`poseidon`** | 1,098 B | 290,516 (`0.000029 ETH`) | [`0xd63f393c9853af4679ff4c99339a0d614e50ae04`](https://sepolia.arbiscan.io/address/0xd63f393c9853af4679ff4c99339a0d614e50ae04) | [`0x349387...6e0395`](https://sepolia.arbiscan.io/tx/0x34938774e5e9bda6181be19d3b9475874af1b4026d93fb2475785957736e0395) |
+| **`field25519`** | 699 B | 204,276 (`0.000020 ETH`) | [`0xbd450cd08429eaa96ea5c09e75c2557077db631b`](https://sepolia.arbiscan.io/address/0xbd450cd08429eaa96ea5c09e75c2557077db631b) | [`0x4f7950...8dfdfa`](https://sepolia.arbiscan.io/tx/0x4f795053c0b4b64054c32d4457bb3373881f42693dbfe305a6a44af06a8dfdfa) |
+
+**Total Arbitrum Sepolia deployment cost (all 5 contracts):** `0.000141 ETH` (~`0.04486 ETH` remaining on Arbitrum Sepolia).

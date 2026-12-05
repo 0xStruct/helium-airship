@@ -21,17 +21,17 @@ struct SorobanHost {
 
 fn soroban_linker(engine: &Engine) -> Linker<SorobanHost> {
     let mut linker = Linker::<SorobanHost>::new(engine);
-    linker.func_wrap("l", "0", |mut c: Caller<'_, SorobanHost>, k: i64, v: i64, t: i64| -> i64 {
+    linker.func_wrap("l", "_", |mut c: Caller<'_, SorobanHost>, k: i64, v: i64, t: i64| -> i64 {
         c.data_mut().storage.insert((k, t), v);
         TAG_VOID
     }).unwrap();
-    linker.func_wrap("l", "1", |c: Caller<'_, SorobanHost>, k: i64, t: i64| -> i64 {
+    linker.func_wrap("l", "0", |c: Caller<'_, SorobanHost>, k: i64, t: i64| -> i64 {
         if c.data().storage.contains_key(&(k, t)) { 1 } else { 0 }
     }).unwrap();
-    linker.func_wrap("l", "2", |c: Caller<'_, SorobanHost>, k: i64, t: i64| -> i64 {
+    linker.func_wrap("l", "1", |c: Caller<'_, SorobanHost>, k: i64, t: i64| -> i64 {
         *c.data().storage.get(&(k, t)).expect("missing storage key")
     }).unwrap();
-    linker.func_wrap("x", "3", |c: Caller<'_, SorobanHost>| -> i64 {
+    linker.func_wrap("x", "4", |c: Caller<'_, SorobanHost>| -> i64 {
         enc_u64(c.data().timestamp)
     }).unwrap();
     linker.func_wrap("a", "0", |c: Caller<'_, SorobanHost>, addr: i64| -> anyhow::Result<i64> {
