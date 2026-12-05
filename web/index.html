@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Helium — Formally Verified Lean 4 → Arbitrum Stylus WASM</title>
+  <style>
+    :root {
+      --bg: #0b0f17; --panel: #121926; --border: #1f2b3f;
+      --text: #e6edf7; --muted: #8b9bb4; --accent: #38bdf8; --ok: #22c55e;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+    header { max-width: 1100px; margin: 0 auto; padding: 32px 20px 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+    h1 { margin: 0; font-size: 1.6rem; letter-spacing: -0.02em; }
+    .badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 0.78rem; background: rgba(34,197,94,0.12); color: var(--ok); border: 1px solid rgba(34,197,94,0.3); }
+    main { max-width: 1100px; margin: 0 auto; padding: 12px 20px 48px; display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+    .card h2 { margin: 0 0 6px; font-size: 1.05rem; color: var(--accent); }
+    .sub { font-size: 0.82rem; color: var(--muted); margin-bottom: 14px; }
+    label { display: block; font-size: 0.78rem; color: var(--muted); margin-top: 8px; }
+    input { width: 100%; margin-top: 4px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: #0c121d; color: var(--text); font-family: ui-monospace, monospace; }
+    button { margin-top: 12px; width: 100%; padding: 9px; border-radius: 8px; border: 0; background: var(--accent); color: #04101d; font-weight: 600; cursor: pointer; }
+    button:hover { filter: brightness(1.08); }
+    .out { margin-top: 12px; padding: 10px; border-radius: 8px; background: #090d14; border: 1px solid var(--border); font-family: ui-monospace, monospace; font-size: 0.82rem; word-break: break-all; }
+    .full { grid-column: 1 / -1; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 500; }
+    code { font-family: ui-monospace, monospace; color: #bae6fd; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Helium &middot; Lean 4 &rarr; Arbitrum Stylus WASM</h1>
+      <div class="sub" style="margin:4px 0 0">Zero-LLVM, zero-heap Lean 4 LCNF compiler &middot; 25 kernel-checked theorems (0 sorry)</div>
+    </div>
+    <div id="wasm-status" class="badge">Loading helium_pure.wasm...</div>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>Verified AMM Swap</h2>
+      <div class="sub">Constant-product <code>getAmountOut</code> &middot; proven <code>k' &ge; k</code> &amp; <code>out &lt; reserveOut</code></div>
+      <label>amountIn <input id="amm-in" value="1000" /></label>
+      <label>reserveIn <input id="amm-rin" value="100000" /></label>
+      <label>reserveOut <input id="amm-rout" value="100000" /></label>
+      <label>feeBps (30 = 0.30%) <input id="amm-fee" value="30" /></label>
+      <button onclick="runAmm()">Execute Verified WASM</button>
+      <div id="amm-out" class="out">—</div>
+    </section>
+
+    <section class="card">
+      <h2>Verified ERC-4626 Vault</h2>
+      <div class="sub"><code>convertToShares</code> &amp; <code>convertToAssets</code> &middot; proven <code>redeem(deposit(a)) &le; a</code></div>
+      <label>assets <input id="v-assets" value="1000" /></label>
+      <label>totalAssets <input id="v-ta" value="500" /></label>
+      <label>totalSupply <input id="v-ts" value="1000" /></label>
+      <button onclick="runVault()">Execute Round-Trip Check</button>
+      <div id="v-out" class="out">—</div>
+    </section>
+
+    <section class="card">
+      <h2>Verified Stableswap &amp; Poseidon</h2>
+      <div class="sub">Bounded 64-iter Newton <code>getD</code> &amp; Goldilocks <code>poseidonHash2</code></div>
+      <label>Stableswap x / y / amp <input id="st-x" value="1000000" /> <input id="st-y" value="1000000" /> <input id="st-amp" value="100" /></label>
+      <button onclick="runStable()">Compute Stableswap D</button>
+      <div id="st-out" class="out">—</div>
+      <label>Poseidon left / right <input id="p-l" value="1" /> <input id="p-r" value="2" /></label>
+      <button onclick="runPoseidon()">Compute Poseidon Hash</button>
+      <div id="p-out" class="out">—</div>
+    </section>
+
+    <section class="card full">
+      <h2>Live Verified Contracts &amp; Telemetry</h2>
+      <div class="sub" id="node-info">Static attestation snapshot (run <code>lean_stylus_node</code> on :9108 for live polling)</div>
+      <table>
+        <thead>
+          <tr><th>Contract</th><th>Raw WASM</th><th>Brotli (24 KB limit)</th><th>Sample Fuel</th><th>Status</th></tr>
+        </thead>
+        <tbody id="telemetry-body"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+    let wasm = null;
+    const fallbackContracts = [
+      { name: "Counter", raw_bytes: 1605, brotli_bytes: 514, sample_fuel: 173, invariant_ok: true },
+      { name: "VaultMath", raw_bytes: 3337, brotli_bytes: 1006, sample_fuel: 439, invariant_ok: true },
+      { name: "AmmMath", raw_bytes: 3795, brotli_bytes: 1617, sample_fuel: 544, invariant_ok: true },
+      { name: "StableswapMath", raw_bytes: 3685, brotli_bytes: 1576, sample_fuel: 898, invariant_ok: true },
+      { name: "ClmmMath", raw_bytes: 3406, brotli_bytes: 1411, sample_fuel: 550, invariant_ok: true },
+      { name: "CircuitBreaker", raw_bytes: 7651, brotli_bytes: 921, sample_fuel: 196, invariant_ok: true },
+      { name: "Poseidon", raw_bytes: 2101, brotli_bytes: 1094, sample_fuel: 445593, invariant_ok: true }
+    ];
+
+    function renderTable(list) {
+      document.getElementById("telemetry-body").innerHTML = list.map(c =>
+        `<tr><td><code>${c.name}</code></td><td>${c.raw_bytes} B</td><td>${c.brotli_bytes} B (${(c.brotli_bytes/245.76).toFixed(1)}%)</td><td>${c.sample_fuel}</td><td>${c.invariant_ok ? "✅ Verified" : "❌ Failed"}</td></tr>`
+      ).join("");
+    }
+
+    async function init() {
+      renderTable(fallbackContracts);
+      try {
+        const res = await fetch("../build/helium_pure.wasm");
+        const bytes = await res.arrayBuffer();
+        const { instance } = await WebAssembly.instantiate(bytes, {});
+        wasm = instance.exports;
+        document.getElementById("wasm-status").textContent = "helium_pure.wasm loaded (0 imports)";
+        runAmm(); runVault(); runStable(); runPoseidon();
+      } catch (e) {
+        document.getElementById("wasm-status").textContent = "Serve via ./scripts/serve_web.sh to load WASM";
+      }
+      try {
+        const st = await fetch("http://127.0.0.1:9108/status").then(r => r.json());
+        if (st && st.contracts) {
+          renderTable(st.contracts);
+          document.getElementById("node-info").textContent = `Connected to lean-stylus-node v${st.version} (${st.contracts_verified} contracts live-verified)`;
+        }
+      } catch (_) {}
+    }
+
+    function runAmm() {
+      if (!wasm) return;
+      const a = BigInt(document.getElementById("amm-in").value);
+      const rIn = BigInt(document.getElementById("amm-rin").value);
+      const rOut = BigInt(document.getElementById("amm-rout").value);
+      const fee = BigInt(document.getElementById("amm-fee").value);
+      const out = BigInt.asUintN(64, wasm.getAmountOut(a, rIn, rOut, fee));
+      const kBefore = rIn * 10000n * rOut;
+      const kAfter = (rIn * 10000n + a * (10000n - fee)) * (rOut - out);
+      document.getElementById("amm-out").textContent = `amountOut = ${out} | k' >= k: ${kAfter >= kBefore}`;
+    }
+
+    function runVault() {
+      if (!wasm) return;
+      const a = BigInt(document.getElementById("v-assets").value);
+      const ta = BigInt(document.getElementById("v-ta").value);
+      const ts = BigInt(document.getElementById("v-ts").value);
+      const shares = BigInt.asUintN(64, wasm.convertToShares(a, ta, ts));
+      const redeemed = BigInt.asUintN(64, wasm.convertToAssets(shares, ta, ts));
+      document.getElementById("v-out").textContent = `shares = ${shares} -> redeemed = ${redeemed} | no-leak (<= ${a}): ${redeemed <= a}`;
+    }
+
+    function runStable() {
+      if (!wasm) return;
+      const x = BigInt(document.getElementById("st-x").value);
+      const y = BigInt(document.getElementById("st-y").value);
+      const amp = BigInt(document.getElementById("st-amp").value);
+      const d = BigInt.asUintN(64, wasm.getD(x, y, amp));
+      document.getElementById("st-out").textContent = `Stableswap D = ${d}`;
+    }
+
+    function runPoseidon() {
+      if (!wasm) return;
+      const l = BigInt(document.getElementById("p-l").value);
+      const r = BigInt(document.getElementById("p-r").value);
+      const h = BigInt.asUintN(64, wasm.poseidonHash2(l, r));
+      document.getElementById("p-out").textContent = `poseidonHash2 = 0x${h.toString(16).padStart(16, "0")}`;
+    }
+
+    init();
+  </script>
+</body>
+</html>
