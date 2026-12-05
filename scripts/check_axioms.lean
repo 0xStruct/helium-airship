@@ -96,7 +96,14 @@ def theoremsToAudit : List Name := [
   ``Contracts.Robinhood.StockGuard.checkOraclePrice_stale_zero,
   ``Contracts.Robinhood.StockGuard.maxBorrowable_halted_zero,
   ``Contracts.Robinhood.StockGuard.dividendPayout_zero_supply,
-  ``Contracts.Robinhood.StockGuard.applyStockSplit_zero_den
+  ``Contracts.Robinhood.StockGuard.applyStockSplit_zero_den,
+  -- NEAR Intents & Chain Signatures Airship (IntentPolicy)
+  ``Contracts.NearIntents.IntentPolicy.verifySwapIntent_expired_zero,
+  ``Contracts.NearIntents.IntentPolicy.verifySwapIntent_slippage_zero,
+  ``Contracts.NearIntents.IntentPolicy.verifySwapIntent_fee_exceeded_zero,
+  ``Contracts.NearIntents.IntentPolicy.canSignMpcTx_paused_zero,
+  ``Contracts.NearIntents.IntentPolicy.canSignMpcTx_wrong_chain_zero,
+  ``Contracts.NearIntents.IntentPolicy.canSignMpcTx_exceeds_tx_cap_zero
 ]
 
 def main : IO UInt32 := do

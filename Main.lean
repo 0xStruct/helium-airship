@@ -135,7 +135,8 @@ def main (args : List String) : IO UInt32 := do
     { module := `Crypto.Poseidon },
     { module := `Crypto.Field25519 },
     { module := `Perps.RiskEngine },
-    { module := `Robinhood.StockGuard }
+    { module := `Robinhood.StockGuard },
+    { module := `NearIntents.IntentPolicy }
   ] {}
 
   let baseIdx := standardImports.length
@@ -539,5 +540,60 @@ def main (args : List String) : IO UInt32 := do
   ]
   emitContractModule outDir "robinhood_stock_guard.wasm" "IRobinhoodStockGuard" "IRobinhoodStockGuard.sol"
     standardImports (rhFns ++ [rhEntry]) (baseIdx + rhFns.length) Contracts.Robinhood.StockGuard.abiMethods
+
+  -- 18. NEAR Intents & Chain Signatures Airship (ONE Lean spec -> Stylus WASM + NEAR WASM)
+  let intentDeps := [
+    ``Helium.Math.mul64Hi,
+    ``Helium.Math.mul64Lo,
+    ``Helium.Math.div128Step,
+    ``Helium.Math.div128By64,
+    ``Helium.Math.mulDivDown,
+    ``Contracts.NearIntents.IntentPolicy.verifySwapIntent,
+    ``Contracts.NearIntents.IntentPolicy.canSignMpcTx,
+    ``Contracts.NearIntents.IntentPolicy.solverFeeAmount,
+    ``Contracts.NearIntents.IntentPolicy.solverNetPayout
+  ]
+  -- 18a. Arbitrum / Robinhood Chain Stylus twin
+  let (stylusIntentFns, stylusIntentTbl) ← match ← compileModuleDefs env intentDeps baseIdx with
+    | .ok r => pure r
+    | .error e => IO.eprintln s!"Stylus IntentPolicy compile error: {e}"; return 1
+  let stylusIntentEntry := buildStatelessDispatcher [
+    (0x1e410001, 6, stylusIntentTbl.get! ``Contracts.NearIntents.IntentPolicy.verifySwapIntent),
+    (0x1e410002, 7, stylusIntentTbl.get! ``Contracts.NearIntents.IntentPolicy.canSignMpcTx),
+    (0x1e410003, 2, stylusIntentTbl.get! ``Contracts.NearIntents.IntentPolicy.solverFeeAmount),
+    (0x1e410004, 2, stylusIntentTbl.get! ``Contracts.NearIntents.IntentPolicy.solverNetPayout)
+  ]
+  emitContractModule outDir "stylus_intent_policy.wasm" "INearIntentPolicy" "INearIntentPolicy.sol"
+    standardImports (stylusIntentFns ++ [stylusIntentEntry]) (baseIdx + stylusIntentFns.length)
+    Contracts.NearIntents.IntentPolicy.abiMethods
+
+  -- 18b. NEAR Protocol twin (gates v1.signer MPC Chain Signatures & Intents settlement)
+  let (nearIntentFns, nearIntentTbl) ← match ← compileModuleDefs env intentDeps nearImpLen with
+    | .ok r => pure r
+    | .error e => IO.eprintln s!"NEAR IntentPolicy compile error: {e}"; return 1
+  let nearIntentWrapBase := nearImpLen + nearIntentFns.length
+  let nearVerifySwap := Helium.Target.Near.wrapNearBorshFn "verify_swap_intent" 6
+    (nearIntentTbl.get! ``Contracts.NearIntents.IntentPolicy.verifySwapIntent)
+  let nearCanSignMpc := Helium.Target.Near.wrapNearBorshFn "can_sign_mpc_tx" 7
+    (nearIntentTbl.get! ``Contracts.NearIntents.IntentPolicy.canSignMpcTx)
+  let nearSolverFee := Helium.Target.Near.wrapNearBorshFn "solver_fee_amount" 2
+    (nearIntentTbl.get! ``Contracts.NearIntents.IntentPolicy.solverFeeAmount)
+  let nearSolverNet := Helium.Target.Near.wrapNearBorshFn "solver_net_payout" 2
+    (nearIntentTbl.get! ``Contracts.NearIntents.IntentPolicy.solverNetPayout)
+  let nearIntentMod : WasmModule := {
+    imports := Helium.Target.Near.nearImports
+    funcs := nearIntentFns ++ [nearVerifySwap, nearCanSignMpc, nearSolverFee, nearSolverNet]
+    memoryPages := 1
+    exports := [
+      { name := "verify_swap_intent", desc := .func nearIntentWrapBase },
+      { name := "can_sign_mpc_tx", desc := .func (nearIntentWrapBase + 1) },
+      { name := "solver_fee_amount", desc := .func (nearIntentWrapBase + 2) },
+      { name := "solver_net_payout", desc := .func (nearIntentWrapBase + 3) },
+      { name := "memory", desc := .memory 0 }
+    ]
+  }
+  let nearIntentBytes := emitWasm nearIntentMod
+  IO.FS.writeBinFile s!"{outDir}/near_intent_policy.wasm" nearIntentBytes
+  IO.println s!"Emitted {outDir}/near_intent_policy.wasm ({nearIntentBytes.size} bytes, NEAR register/Borsh ABI)"
 
   return 0

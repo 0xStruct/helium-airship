@@ -1,0 +1,96 @@
+import Helium.Math.MulDiv
+import Helium.Stylus.Abi
+
+namespace Contracts.NearIntents.IntentPolicy
+
+open Helium.Math
+open Helium.Stylus
+
+/-! ### NEAR Intents & Chain Signatures Airship — Formally Verified MPC & Intent Policy
+
+Compiled from ONE Lean 4 specification to BOTH:
+- `near_intent_policy.wasm` (NEAR Protocol — gates `v1.signer` MPC Chain Signatures & Intents settlement)
+- `stylus_intent_policy.wasm` (Arbitrum / Robinhood Chain — verifies identical intent bounds on destination)
+-/
+
+/-- Verify a cross-chain swap intent:
+    returns `1` iff `nowTs <= deadline`, `actualOut >= minOut`, and `feeBps <= maxFeeBps <= 10000`. -/
+def verifySwapIntent (minOut actualOut deadline nowTs feeBps maxFeeBps : UInt64) : UInt64 :=
+  if deadline < nowTs then 0
+  else if actualOut < minOut then 0
+  else if maxFeeBps < feeBps then 0
+  else if 10000 < maxFeeBps then 0
+  else 1
+
+/-- Formally verified NEAR Chain Signatures (`v1.signer`) MPC signing policy guardrail.
+    Gates whether a NEAR contract is permitted to request an MPC signature for `dstChainId`:
+    checks kill-switch (`paused == 0`), chain-domain isolation (`dstChainId == allowedChainId`),
+    per-tx cap (`amount <= maxTxAmount`), overflow-safe daily cap (`dailyUsed + amount <= dailyLimit`). -/
+def canSignMpcTx (dstChainId allowedChainId amount maxTxAmount dailyUsed dailyLimit paused : UInt64) : UInt64 :=
+  if paused != 0 then 0
+  else if dstChainId != allowedChainId then 0
+  else if maxTxAmount < amount then 0
+  else
+    let newDaily := dailyUsed + amount
+    if newDaily < dailyUsed then 0
+    else if newDaily <= dailyLimit then 1
+    else 0
+
+/-- Solver fee amount `floor(actualOut * feeBps / 10000)` (clamped if `feeBps > 10000`). -/
+def solverFeeAmount (actualOut feeBps : UInt64) : UInt64 :=
+  if 10000 < feeBps then actualOut
+  else mulDivDown actualOut feeBps 10000
+
+/-- Net user payout `actualOut - solverFeeAmount(actualOut, feeBps)`. -/
+def solverNetPayout (actualOut feeBps : UInt64) : UInt64 :=
+  let fee := solverFeeAmount actualOut feeBps
+  if fee <= actualOut then actualOut - fee else 0
+
+/-! ### Formal NEAR Intents & MPC Policy Proofs (Zero `sorry`) -/
+
+theorem verifySwapIntent_expired_zero (minOut actualOut deadline nowTs feeBps maxFeeBps : UInt64)
+    (hExp : deadline < nowTs) :
+    verifySwapIntent minOut actualOut deadline nowTs feeBps maxFeeBps = 0 := by
+  simp [verifySwapIntent, hExp]
+
+theorem verifySwapIntent_slippage_zero (minOut actualOut deadline nowTs feeBps maxFeeBps : UInt64)
+    (hSlip : actualOut < minOut) :
+    verifySwapIntent minOut actualOut deadline nowTs feeBps maxFeeBps = 0 := by
+  simp [verifySwapIntent, hSlip]
+
+theorem verifySwapIntent_fee_exceeded_zero (minOut actualOut deadline nowTs feeBps maxFeeBps : UInt64)
+    (hFee : maxFeeBps < feeBps) :
+    verifySwapIntent minOut actualOut deadline nowTs feeBps maxFeeBps = 0 := by
+  simp [verifySwapIntent, hFee]
+
+theorem canSignMpcTx_paused_zero (d a amt maxA du dl p : UInt64) (hp : p != 0) :
+    canSignMpcTx d a amt maxA du dl p = 0 := by
+  simp [canSignMpcTx, hp]
+
+theorem canSignMpcTx_wrong_chain_zero (d a amt maxA du dl p : UInt64) (hne : d != a) :
+    canSignMpcTx d a amt maxA du dl p = 0 := by
+  simp [canSignMpcTx, hne]
+
+theorem canSignMpcTx_exceeds_tx_cap_zero (d a amt maxA du dl p : UInt64) (hcap : maxA < amt) :
+    canSignMpcTx d a amt maxA du dl p = 0 := by
+  simp [canSignMpcTx, hcap]
+
+def abiMethods : List AbiMethod := [
+  { name := "verifySwapIntent", selector := 0x1e410001,
+    params := [("minOut", .uint256), ("actualOut", .uint256), ("deadline", .uint256),
+               ("nowTs", .uint256), ("feeBps", .uint256), ("maxFeeBps", .uint256)],
+    returns := [.uint256], isView := true },
+  { name := "canSignMpcTx", selector := 0x1e410002,
+    params := [("dstChainId", .uint256), ("allowedChainId", .uint256), ("amount", .uint256),
+               ("maxTxAmount", .uint256), ("dailyUsed", .uint256), ("dailyLimit", .uint256),
+               ("paused", .uint256)],
+    returns := [.uint256], isView := true },
+  { name := "solverFeeAmount", selector := 0x1e410003,
+    params := [("actualOut", .uint256), ("feeBps", .uint256)],
+    returns := [.uint256], isView := true },
+  { name := "solverNetPayout", selector := 0x1e410004,
+    params := [("actualOut", .uint256), ("feeBps", .uint256)],
+    returns := [.uint256], isView := true }
+]
+
+end Contracts.NearIntents.IntentPolicy
