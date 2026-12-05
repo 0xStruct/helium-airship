@@ -1,0 +1,55 @@
+import Lean
+import Helium
+import Contracts
+
+/-! Automated zero-`sorry` & standard-axiom audit for all Helium verified theorems.
+    Fails with exit code 1 if any theorem depends on `sorryAx` or non-standard axioms. -/
+
+open Lean
+
+def allowedAxioms : List Name := [``propext, ``Quot.sound, ``Classical.choice]
+
+def theoremsToAudit : List Name := [
+  ``Contracts.Counter.stepInc_spec,
+  ``Contracts.Counter.stepAdd_spec,
+  ``Contracts.MathCoprocessor.VaultMath.vault_deposit_redeem_no_leak,
+  ``Contracts.MathCoprocessor.VaultMath.vault_mint_withdraw_no_leak,
+  ``Contracts.MathCoprocessor.VaultMath.vault_convertToShares_monotone,
+  ``Contracts.MathCoprocessor.AmmMath.amm_out_lt_reserve,
+  ``Contracts.MathCoprocessor.AmmMath.amm_k_invariant,
+  ``Contracts.MathCoprocessor.StableswapMath.getDStep_bounded,
+  ``Contracts.MathCoprocessor.StableswapMath.getD_zero_left,
+  ``Contracts.MathCoprocessor.StableswapMath.getD_zero_right,
+  ``Contracts.MathCoprocessor.StableswapMath.stableswap_newton_fixed_point,
+  ``Contracts.MathCoprocessor.ClmmMath.clmm_amount1_roundUp_ge_roundDown,
+  ``Contracts.MathCoprocessor.ClmmMath.clmm_zero_liquidity_amount1,
+  ``Helium.Math.mul64Lo_spec,
+  ``Helium.Math.div128By64_hi_zero_spec,
+  ``Helium.Math.UInt256.toNat_lt,
+  ``Helium.Math.UInt256.addWithCarry_spec,
+  ``Helium.Math.UInt256.eq_iff,
+  ``Helium.Math.UInt256.lt_iff,
+  ``Contracts.CircuitBreaker.step_preserves_inv,
+  ``Contracts.CircuitBreaker.pause_blocks_mint_and_outflow,
+  ``Contracts.CircuitBreaker.replay_always_rejected,
+  ``Contracts.CircuitBreaker.unauthorized_cannot_unpause,
+  ``Contracts.Crypto.Poseidon.canon_lt,
+  ``Contracts.Crypto.Poseidon.poseidonPerm_base
+]
+
+def main : IO UInt32 := do
+  initSearchPath (← findSysroot)
+  let env ← importModules #[{ module := `Helium }, { module := `Contracts }] {}
+  let mut failed := false
+  for thm in theoremsToAudit do
+    let (_, st) := (CollectAxioms.collect thm).run env {}
+    let bad := st.axioms.toList.filter fun ax => !(allowedAxioms.contains ax)
+    if bad.isEmpty then
+      IO.println s!"  [OK] {thm} (axioms: {st.axioms.toList})"
+    else
+      IO.eprintln s!"  [FAIL] {thm} uses disallowed axioms: {bad}"
+      failed := true
+  if failed then
+    return 1
+  IO.println s!"Audited {theoremsToAudit.length} theorems: 0 sorry, 0 custom axioms."
+  return 0

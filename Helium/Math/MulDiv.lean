@@ -61,4 +61,17 @@ def mulDivUp (a b d : UInt64) : UInt64 :=
     let qdLo := mul64Lo q d
     if (qdHi == hi) && (qdLo == lo) then q else q + 1
 
+/-! ### Formal Refinement Proofs (`UInt64` ↔ `Nat`, Zero `sorry`) -/
+
+theorem mul64Lo_spec (a b : UInt64) :
+    (mul64Lo a b).toNat = (a.toNat * b.toNat) % 2^64 := by
+  unfold mul64Lo
+  exact BitVec.toNat_mul a.toBitVec b.toBitVec
+
+theorem div128By64_hi_zero_spec (lo d : UInt64) :
+    (div128By64 0 lo d).toNat = lo.toNat / d.toNat := by
+  unfold div128By64
+  simp only [beq_self_eq_true, ↓reduceIte]
+  exact BitVec.toNat_udiv
+
 end Helium.Math

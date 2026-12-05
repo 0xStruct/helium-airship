@@ -1,0 +1,24 @@
+# Reproducible verification container for Helium (Lean 4 -> Arbitrum Stylus)
+FROM ubuntu:24.04
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl ca-certificates git build-essential pkg-config libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Elan + pinned Lean 4.14.0 toolchain
+RUN curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf \
+    | sh -s -- -y --default-toolchain leanprover/lean4:v4.14.0
+ENV PATH="/root/.elan/bin:/root/.cargo/bin:${PATH}"
+
+# Install Rust for helium-verify
+RUN curl https://sh.rustup.rs -sSf | sh -s -- -y --profile minimal
+
+WORKDIR /helium
+COPY . .
+
+RUN lake build \
+    && lake env lean --run scripts/check_axioms.lean \
+    && lake env lean --run Main.lean build \
+    && cargo build --manifest-path runner/Cargo.toml --release --bin helium_verify
+
+ENTRYPOINT ["/helium/runner/target/release/helium_verify"]
