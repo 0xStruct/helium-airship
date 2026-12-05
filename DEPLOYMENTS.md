@@ -1,6 +1,6 @@
 # Helium Airship — Live Testnet Deployments
 
-All binaries below were compiled directly from Lean 4 by **Helium Airship** (zero LLVM, zero `sorry`, 37 audited theorems) and verified on public testnets.
+All binaries below were compiled directly from Lean 4 by **Helium Airship** (zero LLVM, zero `sorry`, 90 audited theorems) and verified on public testnets.
 
 ---
 
@@ -13,6 +13,24 @@ All binaries below were compiled directly from Lean 4 by **Helium Airship** (zer
 | **Deploy TX** | [`BtMtP2BjLeSkH48cB6VKoa6yftvYUeKg5zMfV2QYi97g`](https://explorer.testnet.near.org/transactions/BtMtP2BjLeSkH48cB6VKoa6yftvYUeKg5zMfV2QYi97g) (`0.774 Tgas` / `0.0000774 NEAR`) |
 | **Live Read Test** | `global_supply()` → `0` |
 | **Live Stateful TX (`set_limits`)** | [`2zVgFvLmC3LEum1ekZPWiGApTmikEycyPCgUZgVnHyvT`](https://explorer.testnet.near.org/transactions/2zVgFvLmC3LEum1ekZPWiGApTmikEycyPCgUZgVnHyvT) (`1.9 Tgas` / `0.0001815 NEAR`) |
+
+### 1b. NEAR Testnet — NEAR Intents Policy (`near_intent_policy.wasm` — 1,770 B)
+
+| Field | Value |
+| :--- | :--- |
+| **Account / Contract** | `intent.helium-airship-01.testnet` |
+| **Code Hash** | `GFipLbKtMt3qQePYeG7m9SWSHdMvA9jGo5vY86SB9KFN` |
+| **Deploy TX** | [`D7c791K9Z7p5E6mXNRFD7A9zAD7YFcyQA3H1uA2e7U83`](https://explorer.testnet.near.org/transactions/D7c791K9Z7p5E6mXNRFD7A9zAD7YFcyQA3H1uA2e7U83) (`0.713 Tgas` / `0.0000712 NEAR`) |
+| **Live Read Tests** | `verify_swap_intent(valid) → 1`, `verify_swap_intent(slip) → 0`, `can_sign_mpc_tx(valid) → 1`, `can_sign_mpc_tx(paused) → 0`, `solver_fee_amount(100000, 30) → 300`, `solver_net_payout(100000, 30) → 99700` |
+
+### 1c. NEAR Testnet — Stateful Chain Signatures `v1.signer` MPC Guard (`near_mpc_guard.wasm` — 2,077 B)
+
+| Field | Value |
+| :--- | :--- |
+| **Account / Contract** | `mpc.helium-airship-01.testnet` |
+| **Code Hash** | `EbYtci8CbbQgKYPF6FsdanKmE7gde85oyzHUa4wmW9LY` |
+| **Deploy TX** | [`FmNBnKDRbT7QSKD6vDp5r1BdVe8XRJ8421pB7vQBb86G`](https://explorer.testnet.near.org/transactions/FmNBnKDRbT7QSKD6vDp5r1BdVe8XRJ8421pB7vQBb86G) (`0.734 Tgas` / `0.0000734 NEAR`) |
+| **Live Stateful TX (`configure_policy`)** | [`FSeT9z75j2uq5SpnrdsFpTpmecweto2CS2PzsF7Mebz4`](https://explorer.testnet.near.org/transactions/FSeT9z75j2uq5SpnrdsFpTpmecweto2CS2PzsF7Mebz4) (`1.9 Tgas` / `0.0001886 NEAR` — `allowedChainId=42161`, `maxTx=1000`, `dailyLimit=5000`, `signer=v1.signer-prod.testnet`) |
 
 ---
 

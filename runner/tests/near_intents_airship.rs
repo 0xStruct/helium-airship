@@ -1,6 +1,7 @@
 use anyhow::Result;
 use std::collections::HashMap;
 use std::path::Path;
+use tiny_keccak::{Hasher, Keccak};
 use wasmtime::{Caller, Engine, Linker, Module, Store};
 
 #[derive(Default)]
@@ -161,5 +162,217 @@ fn test_solver_fee_and_net_payout_conservation() -> Result<()> {
     // Clamped >10000 bps -> fee = actualOut, net = 0
     assert_dual_chain_parity(0x1e410003, "solver_fee_amount", &[50_000, 15_000], 50_000)?;
     assert_dual_chain_parity(0x1e410004, "solver_net_payout", &[50_000, 15_000], 0)?;
+    Ok(())
+}
+
+#[derive(Default, Clone)]
+struct MpcPromiseCall {
+    receiver: String,
+    method: String,
+    args: String,
+    gas: u64,
+    returned: bool,
+}
+
+#[derive(Default)]
+struct StatefulNearHost {
+    predecessor: String,
+    input: Vec<u8>,
+    registers: HashMap<u64, Vec<u8>>,
+    storage: HashMap<Vec<u8>, Vec<u8>>,
+    ret: Vec<u8>,
+    promises: Vec<MpcPromiseCall>,
+}
+
+fn call_mpc_guard(
+    host: &mut StatefulNearHost,
+    predecessor: &str,
+    method: &str,
+    input: Vec<u8>,
+) -> Result<()> {
+    let engine = Engine::default();
+    let module = Module::from_file(&engine, Path::new("../build/near_mpc_guard.wasm"))?;
+    let mut linker = Linker::<StatefulNearHost>::new(&engine);
+
+    linker.func_wrap("env", "input", |mut c: Caller<'_, StatefulNearHost>, reg: i64| {
+        let data = c.data().input.clone();
+        c.data_mut().registers.insert(reg as u64, data);
+    })?;
+    linker.func_wrap("env", "read_register", |mut c: Caller<'_, StatefulNearHost>, reg: i64, ptr: i64| {
+        let mem = c.get_export("memory").unwrap().into_memory().unwrap();
+        let data = c.data().registers.get(&(reg as u64)).cloned().unwrap_or_default();
+        mem.write(&mut c, ptr as usize, &data).unwrap();
+    })?;
+    linker.func_wrap("env", "value_return", |mut c: Caller<'_, StatefulNearHost>, len: i64, ptr: i64| {
+        let mem = c.get_export("memory").unwrap().into_memory().unwrap();
+        let mut buf = vec![0u8; len as usize];
+        mem.read(&c, ptr as usize, &mut buf).unwrap();
+        c.data_mut().ret = buf;
+    })?;
+    linker.func_wrap("env", "storage_read", |mut c: Caller<'_, StatefulNearHost>, klen: i64, kptr: i64, reg: i64| -> i64 {
+        let mem = c.get_export("memory").unwrap().into_memory().unwrap();
+        let mut key = vec![0u8; klen as usize];
+        mem.read(&c, kptr as usize, &mut key).unwrap();
+        if let Some(val) = c.data().storage.get(&key).cloned() {
+            c.data_mut().registers.insert(reg as u64, val);
+            1
+        } else {
+            0
+        }
+    })?;
+    linker.func_wrap("env", "storage_write", |mut c: Caller<'_, StatefulNearHost>, klen: i64, kptr: i64, vlen: i64, vptr: i64, _evict: i64| -> i64 {
+        let mem = c.get_export("memory").unwrap().into_memory().unwrap();
+        let mut key = vec![0u8; klen as usize];
+        let mut val = vec![0u8; vlen as usize];
+        mem.read(&c, kptr as usize, &mut key).unwrap();
+        mem.read(&c, vptr as usize, &mut val).unwrap();
+        let existed = c.data_mut().storage.insert(key, val).is_some();
+        if existed { 1 } else { 0 }
+    })?;
+    linker.func_wrap("env", "storage_has_key", |mut c: Caller<'_, StatefulNearHost>, klen: i64, kptr: i64| -> i64 {
+        let mem = c.get_export("memory").unwrap().into_memory().unwrap();
+        let mut key = vec![0u8; klen as usize];
+        mem.read(&c, kptr as usize, &mut key).unwrap();
+        if c.data().storage.contains_key(&key) { 1 } else { 0 }
+    })?;
+    linker.func_wrap("env", "predecessor_account_id", |mut c: Caller<'_, StatefulNearHost>, reg: i64| {
+        let pred = c.data().predecessor.as_bytes().to_vec();
+        c.data_mut().registers.insert(reg as u64, pred);
+    })?;
+    linker.func_wrap("env", "register_len", |c: Caller<'_, StatefulNearHost>, reg: i64| -> i64 {
+        c.data().registers.get(&(reg as u64)).map(|v| v.len() as i64).unwrap_or(-1)
+    })?;
+    linker.func_wrap("env", "block_timestamp", |_: Caller<'_, StatefulNearHost>| -> i64 { 0 })?;
+    linker.func_wrap("env", "keccak256", |mut c: Caller<'_, StatefulNearHost>, len: i64, ptr: i64, reg: i64| {
+        let mem = c.get_export("memory").unwrap().into_memory().unwrap();
+        let mut buf = vec![0u8; len as usize];
+        mem.read(&c, ptr as usize, &mut buf).unwrap();
+        let mut h = Keccak::v256();
+        let mut digest = [0u8; 32];
+        h.update(&buf);
+        h.finalize(&mut digest);
+        c.data_mut().registers.insert(reg as u64, digest.to_vec());
+    })?;
+    linker.func_wrap("env", "panic_utf8", |_: Caller<'_, StatefulNearHost>, _: i64, _: i64| {})?;
+    linker.func_wrap("env", "promise_batch_create", |mut c: Caller<'_, StatefulNearHost>, alen: i64, aptr: i64| -> i64 {
+        let mem = c.get_export("memory").unwrap().into_memory().unwrap();
+        let mut buf = vec![0u8; alen as usize];
+        mem.read(&c, aptr as usize, &mut buf).unwrap();
+        let receiver = String::from_utf8_lossy(&buf).to_string();
+        let id = c.data().promises.len() as i64;
+        c.data_mut().promises.push(MpcPromiseCall { receiver, ..Default::default() });
+        id
+    })?;
+    linker.func_wrap(
+        "env",
+        "promise_batch_action_function_call",
+        |mut c: Caller<'_, StatefulNearHost>, pid: i64, mlen: i64, mptr: i64, arglen: i64, argptr: i64, _amtptr: i64, gas: i64| {
+            let mem = c.get_export("memory").unwrap().into_memory().unwrap();
+            let mut mbuf = vec![0u8; mlen as usize];
+            let mut abuf = vec![0u8; arglen as usize];
+            mem.read(&c, mptr as usize, &mut mbuf).unwrap();
+            mem.read(&c, argptr as usize, &mut abuf).unwrap();
+            let p = &mut c.data_mut().promises[pid as usize];
+            p.method = String::from_utf8_lossy(&mbuf).to_string();
+            p.args = String::from_utf8_lossy(&abuf).to_string();
+            p.gas = gas as u64;
+        },
+    )?;
+    linker.func_wrap("env", "promise_return", |mut c: Caller<'_, StatefulNearHost>, pid: i64| {
+        c.data_mut().promises[pid as usize].returned = true;
+    })?;
+
+    let mut tmp = StatefulNearHost {
+        predecessor: predecessor.to_string(),
+        input,
+        storage: host.storage.clone(),
+        ..Default::default()
+    };
+    let mut store = Store::new(&engine, std::mem::take(&mut tmp));
+    let inst = linker.instantiate(&mut store, &module)?;
+    let f = inst.get_typed_func::<(), ()>(&mut store, method)?;
+    let res = f.call(&mut store, ());
+    let out = store.into_data();
+    if res.is_ok() {
+        host.storage = out.storage;
+        host.ret = out.ret;
+        host.promises.extend(out.promises);
+    }
+    res.map_err(|e| anyhow::anyhow!("{e}"))
+}
+
+#[test]
+fn test_near_mpc_guard_v1_signer_cpi() -> Result<()> {
+    let mut host = StatefulNearHost::default();
+
+    // 1. Configure policy: Arbitrum One (42161), maxTx=1000, dailyLimit=2500, signer="v1.signer-prod.testnet"
+    let mut cfg = Vec::new();
+    cfg.extend_from_slice(&42161u64.to_le_bytes());
+    cfg.extend_from_slice(&1000u64.to_le_bytes());
+    cfg.extend_from_slice(&2500u64.to_le_bytes());
+    cfg.extend_from_slice(b"v1.signer-prod.testnet");
+    call_mpc_guard(&mut host, "owner.testnet", "configure_policy", cfg)?;
+    assert_eq!(u64::from_le_bytes(host.ret[0..8].try_into().unwrap()), 1);
+
+    // 2. Valid MPC request (dst=42161, amount=900) -> dispatches promise_batch to v1.signer-prod.testnet.sign
+    let payload = r#"{"request":{"payload":[1,2,3],"path":"arb-vault","key_version":0}}"#;
+    let mut req1 = Vec::new();
+    req1.extend_from_slice(&42161u64.to_le_bytes());
+    req1.extend_from_slice(&900u64.to_le_bytes());
+    req1.extend_from_slice(payload.as_bytes());
+    call_mpc_guard(&mut host, "solver.testnet", "request_mpc_signature", req1)?;
+    assert_eq!(host.promises.len(), 1);
+    assert_eq!(host.promises[0].receiver, "v1.signer-prod.testnet");
+    assert_eq!(host.promises[0].method, "sign");
+    assert_eq!(host.promises[0].args, payload);
+    assert_eq!(host.promises[0].gas, 50_000_000_000_000);
+    assert!(host.promises[0].returned);
+
+    call_mpc_guard(&mut host, "any.testnet", "get_daily_used", vec![])?;
+    assert_eq!(u64::from_le_bytes(host.ret[0..8].try_into().unwrap()), 900);
+
+    // 3. Second valid request (amount=800 -> dailyUsed=1700 <= 2500)
+    let mut req2 = Vec::new();
+    req2.extend_from_slice(&42161u64.to_le_bytes());
+    req2.extend_from_slice(&800u64.to_le_bytes());
+    req2.extend_from_slice(payload.as_bytes());
+    call_mpc_guard(&mut host, "solver.testnet", "request_mpc_signature", req2)?;
+    assert_eq!(host.promises.len(), 2);
+
+    // 4. Daily cap exceeded (1700 + 900 = 2600 > 2500) -> MUST panic & emit 0 new promises
+    let mut req_over = Vec::new();
+    req_over.extend_from_slice(&42161u64.to_le_bytes());
+    req_over.extend_from_slice(&900u64.to_le_bytes());
+    req_over.extend_from_slice(payload.as_bytes());
+    assert!(call_mpc_guard(&mut host, "solver.testnet", "request_mpc_signature", req_over).is_err());
+    assert_eq!(host.promises.len(), 2);
+
+    // 5. Wrong chain (Ethereum mainnet 1 != 42161) -> MUST panic
+    let mut req_chain = Vec::new();
+    req_chain.extend_from_slice(&1u64.to_le_bytes());
+    req_chain.extend_from_slice(&100u64.to_le_bytes());
+    req_chain.extend_from_slice(payload.as_bytes());
+    assert!(call_mpc_guard(&mut host, "solver.testnet", "request_mpc_signature", req_chain).is_err());
+    assert_eq!(host.promises.len(), 2);
+
+    // 6. Unauthorized pause attempt -> MUST panic
+    assert!(call_mpc_guard(&mut host, "attacker.testnet", "set_paused", 1u64.to_le_bytes().to_vec()).is_err());
+
+    // 7. Admin pauses kill-switch -> valid request now rejected
+    call_mpc_guard(&mut host, "owner.testnet", "set_paused", 1u64.to_le_bytes().to_vec())?;
+    let mut req_small = Vec::new();
+    req_small.extend_from_slice(&42161u64.to_le_bytes());
+    req_small.extend_from_slice(&100u64.to_le_bytes());
+    req_small.extend_from_slice(payload.as_bytes());
+    assert!(call_mpc_guard(&mut host, "solver.testnet", "request_mpc_signature", req_small.clone()).is_err());
+    assert_eq!(host.promises.len(), 2);
+
+    // 8. Admin unpauses + resets daily_used -> request succeeds again
+    call_mpc_guard(&mut host, "owner.testnet", "set_paused", 0u64.to_le_bytes().to_vec())?;
+    call_mpc_guard(&mut host, "owner.testnet", "reset_daily_used", vec![])?;
+    call_mpc_guard(&mut host, "solver.testnet", "request_mpc_signature", req_small)?;
+    assert_eq!(host.promises.len(), 3);
+    call_mpc_guard(&mut host, "any.testnet", "get_daily_used", vec![])?;
+    assert_eq!(u64::from_le_bytes(host.ret[0..8].try_into().unwrap()), 100);
     Ok(())
 }

@@ -304,4 +304,146 @@ def buildNearCircuitBreakerModule : WasmModule :=
       { name := "memory", desc := .memory 0 }
     ] }
 
+/-- Build stateful NEAR Chain Signatures (`v1.signer`) MPC Guard WASM module.
+    Tracks `admin`, `allowed_chain_id`, `max_tx_amount`, `daily_limit`, `daily_used`, `paused`,
+    and `signer_account_id` in NEAR storage, and ONLY dispatches a `promise_batch_action_function_call`
+    to `<signer_account_id>.sign(payload)` when the Lean-verified `canSignMpcTx` policy returns `1`. -/
+def buildNearMpcGuardModule (pureFns : List FuncDef) (canSignIdx : Nat) : WasmModule :=
+  -- Storage slots:
+  -- 0: admin (32B keccak256 of predecessor_account_id)
+  -- 1: allowed_chain_id (u64)
+  -- 2: max_tx_amount (u64)
+  -- 3: daily_limit (u64)
+  -- 4: daily_used (u64)
+  -- 5: paused (u64)
+  -- 6: signer_account_id (UTF-8 bytes, e.g. "v1.signer-prod.testnet")
+
+  let configurePolicyFn : FuncDef := {
+    name := "configure_policy"
+    sig := { params := [], results := [] }
+    locals := [.i64, .i64, .i64, .i64] -- 0=lenLocal, 1=inputLen, 2=tmp, 3=signerLen
+    body := List.flatten [
+      emitRequireAdmin true 0,
+      [ .i64Const 0, .call NearHook.input,
+        .i64Const 0, .call NearHook.registerLen, .localSet 1,
+        .localGet 1, .i64Const 25, .i64LtU, .ifElse .empty emitNearPanic [],
+        .i64Const 0, .i64Const 0x0000, .call NearHook.readRegister,
+        .i32Const 0x0000, .i64Load 3 0, .localSet 2 ],
+      emitStoreSlotU64 1 2,
+      [ .i32Const 0x0000, .i64Load 3 8, .localSet 2 ],
+      emitStoreSlotU64 2 2,
+      [ .i32Const 0x0000, .i64Load 3 16, .localSet 2 ],
+      emitStoreSlotU64 3 2,
+      [ .i64Const 0, .localSet 2 ],
+      emitStoreSlotU64 5 2,
+      [ .localGet 1, .i64Const 24, .i64Sub, .localSet 3,
+        .i32Const 0x2000, .i64Const 6, .i64Store 3 0,
+        .i64Const 8, .i64Const 0x2000, .localGet 3, .i64Const 0x0018, .i64Const 2,
+        .call NearHook.storageWrite, .drop,
+        .i32Const 0x1000, .i64Const 1, .i64Store 3 0,
+        .i64Const 8, .i64Const 0x1000, .call NearHook.valueReturn ]
+    ]
+  }
+
+  let setPausedFn : FuncDef := {
+    name := "set_paused"
+    sig := { params := [], results := [] }
+    locals := [.i64, .i64]
+    body := List.flatten [
+      emitRequireAdmin false 0,
+      [ .i64Const 0, .call NearHook.input,
+        .i64Const 0, .i64Const 0x0000, .call NearHook.readRegister,
+        .i32Const 0x0000, .i64Load 3 0, .localSet 1 ],
+      emitStoreSlotU64 5 1,
+      [ .i32Const 0x1000, .localGet 1, .i64Store 3 0,
+        .i64Const 8, .i64Const 0x1000, .call NearHook.valueReturn ]
+    ]
+  }
+
+  let resetDailyFn : FuncDef := {
+    name := "reset_daily_used"
+    sig := { params := [], results := [] }
+    locals := [.i64, .i64]
+    body := List.flatten [
+      emitRequireAdmin false 0,
+      [ .i64Const 0, .localSet 1 ],
+      emitStoreSlotU64 4 1,
+      [ .i32Const 0x1000, .i64Const 0, .i64Store 3 0,
+        .i64Const 8, .i64Const 0x1000, .call NearHook.valueReturn ]
+    ]
+  }
+
+  let getDailyUsedFn : FuncDef := {
+    name := "get_daily_used"
+    sig := { params := [], results := [] }
+    locals := [.i64]
+    body := emitLoadSlotU64 4 0 ++ [
+      .i32Const 0x1000, .localGet 0, .i64Store 3 0,
+      .i64Const 8, .i64Const 0x1000, .call NearHook.valueReturn
+    ]
+  }
+
+  -- request_mpc_signature(dst_chain_id: u64, amount: u64, payload_json: [u8; ...])
+  let requestMpcFn : FuncDef := {
+    name := "request_mpc_signature"
+    sig := { params := [], results := [] }
+    locals := List.replicate 12 .i64
+    -- 0=inputLen, 1=dstChainId, 2=amount, 3=allowedChainId, 4=maxTxAmount,
+    -- 5=dailyLimit, 6=dailyUsed, 7=paused, 8=allowed, 9=signerLen, 10=promiseId, 11=newDaily
+    body := List.flatten [
+      [ .i64Const 0, .call NearHook.input,
+        .i64Const 0, .call NearHook.registerLen, .localSet 0,
+        .localGet 0, .i64Const 17, .i64LtU, .ifElse .empty emitNearPanic [],
+        .i64Const 0, .i64Const 0x0000, .call NearHook.readRegister,
+        .i32Const 0x0000, .i64Load 3 0, .localSet 1,
+        .i32Const 0x0000, .i64Load 3 8, .localSet 2 ],
+      emitLoadSlotU64 1 3,
+      emitLoadSlotU64 2 4,
+      emitLoadSlotU64 3 5,
+      emitLoadSlotU64 4 6,
+      emitLoadSlotU64 5 7,
+      -- Call Lean-verified canSignMpcTx(dstChainId, allowedChainId, amount, maxTxAmount, dailyUsed, dailyLimit, paused)
+      [ .localGet 1, .localGet 3, .localGet 2, .localGet 4,
+        .localGet 6, .localGet 5, .localGet 7,
+        .call canSignIdx, .localSet 8,
+        .localGet 8, .i64Eqz, .ifElse .empty emitNearPanic [],
+        -- Approved: atomically update daily_used = dailyUsed + amount
+        .localGet 6, .localGet 2, .i64Add, .localSet 11 ],
+      emitStoreSlotU64 4 11,
+      -- Load signer_account_id from slot 6 into 0x2420
+      [ .i32Const 0x2000, .i64Const 6, .i64Store 3 0,
+        .i64Const 8, .i64Const 0x2000, .i64Const 1, .call NearHook.storageRead,
+        .i64Eqz, .ifElse .empty emitNearPanic [],
+        .i64Const 1, .call NearHook.registerLen, .localSet 9,
+        .i64Const 1, .i64Const 0x2420, .call NearHook.readRegister,
+        -- Write method name "sign" (0x6e676973 LE) at 0x2400
+        .i32Const 0x2400, .i32Const 0x6e676973, .i32Store 2 0,
+        -- Write 1 yoctoNEAR u128 deposit at 0x2410
+        .i32Const 0x2410, .i64Const 1, .i64Store 3 0,
+        .i32Const 0x2418, .i64Const 0, .i64Store 3 0,
+        -- Dispatch promise_batch_create(signer_account_id) -> sign(payload_json)
+        .localGet 9, .i64Const 0x2420, .call NearHook.promiseBatchCreate, .localSet 10,
+        .localGet 10,
+        .i64Const 4, .i64Const 0x2400,
+        .localGet 0, .i64Const 16, .i64Sub, .i64Const 0x0010,
+        .i64Const 0x2410, .i64Const 50000000000000,
+        .call NearHook.promiseBatchActionFunctionCall,
+        .localGet 10, .call NearHook.promiseReturn ]
+    ]
+  }
+
+  let wrapBase := nearCpiImports.length + pureFns.length
+  let wrappers := [configurePolicyFn, setPausedFn, resetDailyFn, getDailyUsedFn, requestMpcFn]
+  { imports := nearCpiImports
+    funcs := pureFns ++ wrappers
+    memoryPages := 1
+    exports := [
+      { name := "configure_policy", desc := .func wrapBase },
+      { name := "set_paused", desc := .func (wrapBase + 1) },
+      { name := "reset_daily_used", desc := .func (wrapBase + 2) },
+      { name := "get_daily_used", desc := .func (wrapBase + 3) },
+      { name := "request_mpc_signature", desc := .func (wrapBase + 4) },
+      { name := "memory", desc := .memory 0 }
+    ] }
+
 end Helium.Target.Near

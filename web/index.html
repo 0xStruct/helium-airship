@@ -46,7 +46,7 @@
       <div class="sub" style="margin:4px 0 0">Zero-LLVM compiler targeting Arbitrum Stylus, NEAR Protocol, Stellar Soroban &amp; Browser WASM</div>
     </div>
     <div class="badges">
-      <span class="badge purple">74 Audited Theorems &middot; 0 sorry</span>
+      <span class="badge purple">90 Audited Theorems &middot; 0 sorry</span>
       <span id="wasm-status" class="badge">Loading helium_pure.wasm...</span>
     </div>
   </header>
@@ -101,6 +101,24 @@
     </section>
 
     <section class="card full">
+      <h2>NEAR Intents &amp; Chain Signatures &mdash; End-to-End Passkey + Dual-Chain WASM Demo</h2>
+      <div class="sub">Runs <code>near_intent_policy.wasm</code> (1,770 B NEAR ABI) + <code>stylus_intent_policy.wasm</code> (1,156 B Brotli Stylus ABI) + <code>p256_passkey.wasm</code> (2,123 B Brotli RIP-7212) live in your browser.</div>
+      <div style="display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">
+        <label>minOut <input id="ni-min" value="1000" /></label>
+        <label>actualOut <input id="ni-act" value="1050" /></label>
+        <label>feeBps / maxFeeBps <input id="ni-fee" value="30" /> <input id="ni-maxfee" value="50" /></label>
+        <label>dstChainId / allowed <input id="ni-dst" value="42161" /> <input id="ni-allow" value="42161" /></label>
+        <label>amount / maxTx <input id="ni-amt" value="500" /> <input id="ni-maxtx" value="1000" /></label>
+        <label>dailyUsed / limit <input id="ni-du" value="2000" /> <input id="ni-dl" value="5000" /></label>
+      </div>
+      <div style="display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">
+        <button onclick="runDualChainIntentPolicy()">Verify Dual-Chain Parity (NEAR + Stylus WASM)</button>
+        <button style="background:#a78bfa" onclick="runPasskeyIntentFlow()">Sign Intent with Touch ID / Passkey &rarr; Verify Policy</button>
+      </div>
+      <div id="intent-out" class="out">Click a button above to execute both Lean-compiled NEAR &amp; Stylus policy twins in-browser.</div>
+    </section>
+
+    <section class="card full">
       <h2>Live Multi-Chain Testnet Deployments</h2>
       <div class="sub">Same Lean 4 specifications &amp; proofs deployed across NEAR Testnet, Stellar Soroban Testnet, and Arbitrum Sepolia</div>
       <table>
@@ -114,6 +132,20 @@
             <td>2,635 B</td>
             <td><a href="https://explorer.testnet.near.org/transactions/BtMtP2BjLeSkH48cB6VKoa6yftvYUeKg5zMfV2QYi97g" target="_blank"><code>helium-airship-01.testnet</code></a></td>
             <td>✅ Live stateful <code>set_limits</code> (1.9 Tgas)</td>
+          </tr>
+          <tr>
+            <td><span class="pill near">NEAR Testnet</span></td>
+            <td><code>near_intent_policy.wasm</code></td>
+            <td>1,770 B</td>
+            <td><a href="https://explorer.testnet.near.org/transactions/D7c791K9Z7p5E6mXNRFD7A9zAD7YFcyQA3H1uA2e7U83" target="_blank"><code>intent.helium-airship-01.testnet</code></a></td>
+            <td>✅ Live <code>verify_swap_intent</code>, <code>can_sign_mpc_tx</code>, <code>solver_net_payout</code> (0.713 Tgas)</td>
+          </tr>
+          <tr>
+            <td><span class="pill near">NEAR Testnet</span></td>
+            <td><code>near_mpc_guard.wasm</code></td>
+            <td>2,077 B</td>
+            <td><a href="https://explorer.testnet.near.org/transactions/FmNBnKDRbT7QSKD6vDp5r1BdVe8XRJ8421pB7vQBb86G" target="_blank"><code>mpc.helium-airship-01.testnet</code></a></td>
+            <td>✅ Live stateful <code>v1.signer-prod.testnet</code> MPC CPI guard (0.734 Tgas)</td>
           </tr>
           <tr>
             <td><span class="pill stellar">Stellar Testnet</span></td>
@@ -165,6 +197,10 @@
       { name: "Ed25519Precompile (Kit 1 RFC 8032)", raw_bytes: 10221, brotli_bytes: 3382, category: "Drop-in SHA-512 + Ed25519", invariant_ok: true },
       { name: "P256Passkey (Kit 1 RIP-7212)", raw_bytes: 8289, brotli_bytes: 2123, category: "Drop-in WebAuthn secp256r1", invariant_ok: true },
       { name: "PerpsRiskEngine (Kit 2)", raw_bytes: 5208, brotli_bytes: 1363, category: "Perps Margin + CLOB Fill", invariant_ok: true },
+      { name: "RobinhoodStockGuard (Airship 1)", raw_bytes: 4457, brotli_bytes: 1176, category: "Tokenized Equity Guardrails", invariant_ok: true },
+      { name: "StylusIntentPolicy (Airship 4)", raw_bytes: 3803, brotli_bytes: 1156, category: "NEAR Intents Stylus Twin", invariant_ok: true },
+      { name: "NearMpcGuard (Airship 4 CPI)", raw_bytes: 2077, brotli_bytes: 2077, category: "NEAR v1.signer MPC Guard", invariant_ok: true },
+      { name: "NearIntentPolicy (Airship 4)", raw_bytes: 1770, brotli_bytes: 1770, category: "NEAR Intents Policy Twin", invariant_ok: true },
       { name: "StylusCpiRouter", raw_bytes: 528, brotli_bytes: 280, category: "Cross-Contract Call (CPI)", invariant_ok: true },
       { name: "CircuitBreaker", raw_bytes: 7651, brotli_bytes: 921, category: "3-Chain Bridge Guardrail", invariant_ok: true },
       { name: "AmmMath", raw_bytes: 3795, brotli_bytes: 1617, category: "Verified DeFi Coprocessor", invariant_ok: true },
@@ -363,6 +399,139 @@
         out.textContent = `[LIVE WebAuthn Passkey -> p256_passkey.wasm] status=${res.status} verified=${res.val === 1 ? "✅ LIVE PASSKEY VERIFIED (1)" : "❌ FAILED"} | ${res.dt} ms`;
       } catch (e) {
         out.textContent = `WebAuthn cancelled or unavailable: ${e.message}`;
+      }
+    }
+
+    function encodeStylusU64Call(selectorHex, vals) {
+      const out = new Uint8Array(4 + vals.length * 32);
+      out.set(hexToBytes(selectorHex), 0);
+      const dv = new DataView(out.buffer);
+      vals.forEach((v, i) => dv.setBigUint64(4 + i * 32 + 24, BigInt(v), false));
+      return out;
+    }
+
+    async function callStylusU64(url, selectorHex, vals) {
+      let result = new Uint8Array(0);
+      let mem = null;
+      const cd = encodeStylusU64Call(selectorHex, vals);
+      const noop = () => {};
+      const imports = {
+        vm_hooks: {
+          read_args: (dest) => new Uint8Array(mem.buffer, dest, cd.length).set(cd),
+          write_result: (ptr, len) => { result = new Uint8Array(mem.buffer.slice(ptr, ptr + len)); },
+          storage_load_bytes32: noop, storage_cache_bytes32: noop, storage_flush_cache: noop,
+          msg_sender: noop, msg_value: noop, block_timestamp: () => 0n,
+          native_keccak256: noop, emit_log: noop, call_contract: () => 0, read_return_data: () => 0
+        }
+      };
+      const bytes = await fetch(url).then(r => r.arrayBuffer());
+      const { instance } = await WebAssembly.instantiate(bytes, imports);
+      mem = instance.exports.memory;
+      instance.exports.user_entrypoint(cd.length);
+      return new DataView(result.buffer).getBigUint64(24, false);
+    }
+
+    async function callNearU64(url, fnName, vals) {
+      const input = new Uint8Array(vals.length * 8);
+      const idv = new DataView(input.buffer);
+      vals.forEach((v, i) => idv.setBigUint64(i * 8, BigInt(v), true));
+      const regs = new Map();
+      let ret = new Uint8Array(8);
+      let mem = null;
+      const noop = () => {};
+      const imports = {
+        env: {
+          input: (r) => regs.set(r, input),
+          read_register: (r, ptr) => new Uint8Array(mem.buffer, Number(ptr), (regs.get(r) || []).length).set(regs.get(r) || []),
+          value_return: (len, ptr) => { ret = new Uint8Array(mem.buffer.slice(Number(ptr), Number(ptr) + Number(len))); },
+          storage_read: () => 0n, storage_write: () => 0n, storage_has_key: () => 0n,
+          predecessor_account_id: noop, register_len: () => 0n, block_timestamp: () => 0n,
+          keccak256: noop, panic_utf8: noop
+        }
+      };
+      const bytes = await fetch(url).then(r => r.arrayBuffer());
+      const { instance } = await WebAssembly.instantiate(bytes, imports);
+      mem = instance.exports.memory;
+      instance.exports[fnName]();
+      return new DataView(ret.buffer).getBigUint64(0, true);
+    }
+
+    async function runDualChainIntentPolicy() {
+      const minOut = BigInt(document.getElementById("ni-min").value);
+      const actOut = BigInt(document.getElementById("ni-act").value);
+      const feeBps = BigInt(document.getElementById("ni-fee").value);
+      const maxFee = BigInt(document.getElementById("ni-maxfee").value);
+      const dst = BigInt(document.getElementById("ni-dst").value);
+      const allow = BigInt(document.getElementById("ni-allow").value);
+      const amt = BigInt(document.getElementById("ni-amt").value);
+      const maxTx = BigInt(document.getElementById("ni-maxtx").value);
+      const du = BigInt(document.getElementById("ni-du").value);
+      const dl = BigInt(document.getElementById("ni-dl").value);
+      const now = 1900n, deadline = 2000n, paused = 0n;
+
+      const swapArgs = [minOut, actOut, deadline, now, feeBps, maxFee];
+      const mpcArgs = [dst, allow, amt, maxTx, du, dl, paused];
+      const [nSwap, sSwap, nMpc, sMpc, nNet, sNet] = await Promise.all([
+        callNearU64("../build/near_intent_policy.wasm", "verify_swap_intent", swapArgs),
+        callStylusU64("../build/stylus_intent_policy.wasm", "1e410001", swapArgs),
+        callNearU64("../build/near_intent_policy.wasm", "can_sign_mpc_tx", mpcArgs),
+        callStylusU64("../build/stylus_intent_policy.wasm", "1e410002", mpcArgs),
+        callNearU64("../build/near_intent_policy.wasm", "solver_net_payout", [actOut, feeBps]),
+        callStylusU64("../build/stylus_intent_policy.wasm", "1e410004", [actOut, feeBps])
+      ]);
+      const parity = (nSwap === sSwap && nMpc === sMpc && nNet === sNet);
+      document.getElementById("intent-out").textContent =
+        `[NEAR 1,770B vs Stylus 1,156B Brotli] parity=${parity ? "✅ BIT-EXACT" : "❌ DRIFT"} | ` +
+        `verifySwapIntent=${nSwap === 1n ? "✅ ALLOW(1)" : "🛑 REJECT(0)"} | ` +
+        `canSignMpcTx=${nMpc === 1n ? "✅ ALLOW v1.signer(1)" : "🛑 BLOCKED(0)"} | ` +
+        `solverNetPayout=${nNet} (fee=${actOut - nNet})`;
+      return { nSwap, nMpc, nNet, parity };
+    }
+
+    async function runPasskeyIntentFlow() {
+      const out = document.getElementById("intent-out");
+      const policy = await runDualChainIntentPolicy();
+      if (policy.nSwap !== 1n || policy.nMpc !== 1n) {
+        out.textContent += " | 🛑 Policy rejected before Passkey/MPC signature!";
+        return;
+      }
+      if (!window.PublicKeyCredential || !navigator.credentials) {
+        out.textContent += " | (WebAuthn unavailable — run on localhost to sign with Touch ID)";
+        return;
+      }
+      try {
+        const intentDigest = new Uint8Array(await crypto.subtle.digest(
+          "SHA-256",
+          new TextEncoder().encode(`helium-near-intent:${policy.nNet}:${document.getElementById("ni-dst").value}`)
+        ));
+        const cred = await navigator.credentials.create({
+          publicKey: {
+            challenge: intentDigest,
+            rp: { name: "Helium NEAR Intents" },
+            user: { id: crypto.getRandomValues(new Uint8Array(16)), name: "intent@helium.airship", displayName: "Intent User" },
+            pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+            authenticatorSelection: { userVerification: "preferred" }
+          }
+        });
+        const spki = new Uint8Array(cred.response.getPublicKey());
+        const qx = spki.slice(spki.length - 64, spki.length - 32);
+        const qy = spki.slice(spki.length - 32);
+        const assertion = await navigator.credentials.get({
+          publicKey: { challenge: intentDigest, allowCredentials: [{ id: cred.rawId, type: "public-key" }], userVerification: "preferred" }
+        });
+        const authData = new Uint8Array(assertion.response.authenticatorData);
+        const clientHash = new Uint8Array(await crypto.subtle.digest("SHA-256", assertion.response.clientDataJSON));
+        const signed = new Uint8Array(authData.length + 32);
+        signed.set(authData, 0); signed.set(clientHash, authData.length);
+        const msgHash = new Uint8Array(await crypto.subtle.digest("SHA-256", signed));
+        const { r, s } = parseDerSig(new Uint8Array(assertion.response.signature));
+        const cd = new Uint8Array(4 + 160);
+        cd.set([0x25, 0x60, 0x00, 0x04], 0);
+        cd.set(msgHash, 4); cd.set(r, 36); cd.set(s, 68); cd.set(qx, 100); cd.set(qy, 132);
+        const p256Res = await callStylusWasm("../build/p256_passkey.wasm", cd);
+        out.textContent += ` | [p256_passkey.wasm] ${p256Res.val === 1 ? "✅ PASSKEY INTENT SIGNED & VERIFIED -> READY FOR v1.signer MPC" : "❌ SIG INVALID"} (${p256Res.dt} ms)`;
+      } catch (e) {
+        out.textContent += ` | Passkey cancelled: ${e.message}`;
       }
     }
 

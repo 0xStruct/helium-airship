@@ -596,4 +596,17 @@ def main (args : List String) : IO UInt32 := do
   IO.FS.writeBinFile s!"{outDir}/near_intent_policy.wasm" nearIntentBytes
   IO.println s!"Emitted {outDir}/near_intent_policy.wasm ({nearIntentBytes.size} bytes, NEAR register/Borsh ABI)"
 
+  -- 18c. Stateful NEAR Chain Signatures (v1.signer) MPC Guard with promise_batch CPI
+  let nearCpiLen := Helium.Target.Near.nearCpiImports.length
+  let (mpcPureFns, mpcTbl) ← match ← compileModuleDefs env [
+    ``Contracts.NearIntents.IntentPolicy.canSignMpcTx
+  ] nearCpiLen with
+    | .ok r => pure r
+    | .error e => IO.eprintln s!"NEAR MPC Guard compile error: {e}"; return 1
+  let nearMpcGuardMod := Helium.Target.Near.buildNearMpcGuardModule mpcPureFns
+    (mpcTbl.get! ``Contracts.NearIntents.IntentPolicy.canSignMpcTx)
+  let nearMpcGuardBytes := emitWasm nearMpcGuardMod
+  IO.FS.writeBinFile s!"{outDir}/near_mpc_guard.wasm" nearMpcGuardBytes
+  IO.println s!"Emitted {outDir}/near_mpc_guard.wasm ({nearMpcGuardBytes.size} bytes, NEAR stateful v1.signer MPC CPI Guard)"
+
   return 0

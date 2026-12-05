@@ -50,8 +50,9 @@ Arbitrum / Robinhood Chain (Stylus)
 
 | Artifact | Target | Size | Verified Properties (0 `sorry`, 0 custom axioms) |
 |---|---|---|---|
-| `build/near_intent_policy.wasm` | NEAR Protocol (Borsh LE) | **1,770 B** | `verifySwapIntent_expired_zero`, `verifySwapIntent_slippage_zero`, `verifySwapIntent_fee_exceeded_zero` |
-| `build/stylus_intent_policy.wasm` | Arbitrum / Orbit / Robinhood Stylus | **3,803 B** raw | `canSignMpcTx_paused_zero`, `canSignMpcTx_wrong_chain_zero`, `canSignMpcTx_exceeds_tx_cap_zero` |
+| `build/near_intent_policy.wasm` | NEAR Protocol (Borsh LE) | **1,770 B** | Live on `intent.helium-airship-01.testnet` (`0.713 Tgas` deploy) |
+| `build/near_mpc_guard.wasm` | NEAR Protocol (`v1.signer` CPI) | **2,077 B** | Stateful admin/daily-cap/kill-switch + `promise_batch_action_function_call` to `v1.signer-prod.testnet.sign` |
+| `build/stylus_intent_policy.wasm` | Arbitrum / Orbit / Robinhood Stylus | **3,803 B** raw / **1,156 B Brotli** | `canSignMpcTx_paused_zero`, `canSignMpcTx_wrong_chain_zero`, `canSignMpcTx_exceeds_tx_cap_zero` |
 | `build/INearIntentPolicy.sol` | Solidity ABI interface | generated | Selectors `0x1e410001`..`0x1e410004` |
 
 ---
