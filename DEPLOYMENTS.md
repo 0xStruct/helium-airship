@@ -29,7 +29,8 @@ All binaries below were compiled directly from Lean 4 by **Helium Airship** (zer
 | **Live `v1.signer-prod.testnet` MPC Threshold Signature TX** | [`2whnAChJ5JbngA6KHa5fcYntyaSJhKYBT1UCmNyMpKo2`](https://explorer.testnet.near.org/transactions/2whnAChJ5JbngA6KHa5fcYntyaSJhKYBT1UCmNyMpKo2) (`11.3 Tgas` / `0.00108 NEAR`) |
 | **Derived Arbitrum EVM Address (`path="arb-vault"`)** | `0xa9761734c0437bc2161ecfe518d99fd2feb19c62` |
 | **Live Cross-Chain Arbitrum Sepolia TX (Signed by NEAR MPC)** | [`0x26b77c8d71955a8878bd7c6111899346aa7a7d53e790ab58db9f27c00adc89b6`](https://sepolia.arbiscan.io/tx/0x26b77c8d71955a8878bd7c6111899346aa7a7d53e790ab58db9f27c00adc89b6) (`status: 0x1`, `from: 0xa976...9c62`, `gasUsed: 38,312`) |
-| **Live `v1.signer-prod.testnet` EdDSA (`domain_id = 1`) MPC TX** | [`3xkySHxo9S1pYvrw3tY3fdjLqm5mxaWcfdBXwF83TuFC`](https://explorer.testnet.near.org/transactions/3xkySHxo9S1pYvrw3tY3fdjLqm5mxaWcfdBXwF83TuFC) (`11.5 Tgas` / `0.00110 NEAR`, derived `ed25519:9JFpT6NNFdHDSaXXw9tghrgpPPZi2dnpeWEvizfS92Jd` — verified by `ed25519_precompile.wasm`) |
+| **Live `v1.signer-prod.testnet` EdDSA (`domain_id = 1`) MPC TX** | [`J5bJDdhQ7kkAUVEynhygssfySPjpkxRMNGi3bSbdZ2aG`](https://explorer.testnet.near.org/transactions/J5bJDdhQ7kkAUVEynhygssfySPjpkxRMNGi3bSbdZ2aG) (`11.5 Tgas` / `0.00110 NEAR`, derived `GB5USH6BON2A5HOTKRMHZS35DC5MZUA3XXD5XTODHXXCNO4VKYCHFEA5`) |
+| **Live Cross-Chain Stellar Testnet TX (Signed by NEAR MPC)** | [`164b0f30790e28cfb768dccf840f5215d25d21570f7ff9b9dcfa0390dfad9457`](https://stellar.expert/explorer/testnet/tx/164b0f30790e28cfb768dccf840f5215d25d21570f7ff9b9dcfa0390dfad9457) (ledger `6056917`, `successful: true`) |
 
 ---
 
@@ -75,5 +76,6 @@ Deployer: [`0x2d92b09531335cf41a0139f6ab529762932de7fb`](https://sepolia.arbisca
 | **`stylus_cpi_router`** | 298 B | 117,574 (`0.000012 ETH`) | [`0x0036a5ffc933b6cb5c420d430596d33fc0ad3174`](https://sepolia.arbiscan.io/address/0x0036a5ffc933b6cb5c420d430596d33fc0ad3174) | [`0x49ff88...0d34a4`](https://sepolia.arbiscan.io/tx/0x49ff88c6b1d9e7812210ea197bf9fafb486d744f949377c0214698da5c0d34a4) |
 | **`stylus_intent_policy` (Airship 4)** | 1,160 B | 303,912 (`0.000030 ETH`) | [`0x552a265a8dfe0de01ad5ca4cbb52c96ea330611f`](https://sepolia.arbiscan.io/address/0x552a265a8dfe0de01ad5ca4cbb52c96ea330611f) | [`0xb6827a...1e14c6`](https://sepolia.arbiscan.io/tx/0xb6827ac8745f3f121d023eeb7e8ab884ebcb8a6ac4233940d4baa05ffc1e14c6) |
 | **`robinhood_stock_guard` (Airship 1)** | 1,180 B | 308,258 (`0.000031 ETH`) | [`0x4ae65dc9818907136c585d6b508ed9614e7d0312`](https://sepolia.arbiscan.io/address/0x4ae65dc9818907136c585d6b508ed9614e7d0312) | [`0x460071...8f994e`](https://sepolia.arbiscan.io/tx/0x4600710522778a2fe4db762e11bc9b23f5ae76de6e4b49aff7422da1208f994e) |
+| **`privacy_nullifier` (Airship 5)** | 1,364 B | 661,789 (`0.000066 ETH`) | [`0xd33efa2380cc3b70fc27f935f8a28faa55dc1338`](https://sepolia.arbiscan.io/address/0xd33efa2380cc3b70fc27f935f8a28faa55dc1338) | [`0x97e443...592200`](https://sepolia.arbiscan.io/tx/0x97e443f3a316655b3b0097f49ea462abb6cbd22d0b0fb84068c9cb81f8592200) |
 
-**Total Arbitrum Sepolia deployment cost (all 12 contracts):** `0.000418 ETH` (~`0.04458 ETH` remaining on Arbitrum Sepolia).
+**Total Arbitrum Sepolia deployment cost (all 13 contracts):** `0.000484 ETH` (~`0.04452 ETH` remaining on Arbitrum Sepolia).

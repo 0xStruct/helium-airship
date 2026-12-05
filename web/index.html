@@ -119,6 +119,16 @@
     </section>
 
     <section class="card full">
+      <h2>Airship 5: ZK / Privacy Nullifier &amp; Poseidon Merkle Guard</h2>
+      <div class="sub">Runs <code>privacy_nullifier.wasm</code> (1,360 B Brotli, live on Arbitrum Sepolia <code>0xd33e...1338</code>) directly in-browser.</div>
+      <div style="display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">
+        <button onclick="runPrivacyNullifier(0n)">Verify Fresh Nullifier + Merkle Path (Must Allow = 1)</button>
+        <button style="background:#f59e0b" onclick="runPrivacyNullifier(1n)">Test Double-Spend Nullifier (Must Reject = 0)</button>
+      </div>
+      <div id="privacy-out" class="out">Click a button above to verify Poseidon Merkle inclusion &amp; nullifier replay protection in WASM.</div>
+    </section>
+
+    <section class="card full">
       <h2>Live Multi-Chain Testnet Deployments</h2>
       <div class="sub">Same Lean 4 specifications &amp; proofs deployed across NEAR Testnet, Stellar Soroban Testnet, and Arbitrum Sepolia</div>
       <table>
@@ -533,6 +543,20 @@
       } catch (e) {
         out.textContent += ` | Passkey cancelled: ${e.message}`;
       }
+    }
+
+    async function runPrivacyNullifier(alreadySpent) {
+      if (!wasm) return;
+      const secret = 123456789n, idx = 1n, domain = 42161n, sib0 = 111111n, sib1 = 222222n;
+      const leaf = wasm.poseidonHash2(secret, idx);
+      const n1 = wasm.poseidonHash2(sib0, leaf);
+      const root = wasm.poseidonHash2(n1, sib1);
+      const expNullifier = await callStylusU64("./wasm/privacy_nullifier.wasm", "7a010001", [secret, idx, domain]);
+      const allowed = await callStylusU64("./wasm/privacy_nullifier.wasm", "7a010003", [
+        secret, idx, domain, expNullifier, alreadySpent, sib0, 1n, sib1, 0n, root
+      ]);
+      document.getElementById("privacy-out").textContent =
+        `[privacy_nullifier.wasm] nullifier=${expNullifier} | alreadySpent=${alreadySpent} -> canSpendNullifier=${allowed === 1n ? "✅ ALLOW (1)" : "🛑 REJECTED (0)"}`;
     }
 
     init();
