@@ -1,0 +1,112 @@
+[
+  {
+    "contract": "ed25519_precompile",
+    "wasm_valid": true,
+    "raw_bytes": 10221,
+    "brotli_bytes": 3382,
+    "stylus_payload_bytes": 3386,
+    "within_24kb_limit": true,
+    "wasm_keccak256": "0xf102742b43fe93b70d38a61fcc1c0600b70785a451bcc1f336b92f487883856f",
+    "stylus_payload_keccak256": "0x4a1dd1f96f3a582455090c0fd83e8003f3c66c34180fba249ed186385d23536a",
+    "onchain_match": null
+  },
+  {
+    "contract": "p256_passkey",
+    "wasm_valid": true,
+    "raw_bytes": 8289,
+    "brotli_bytes": 2123,
+    "stylus_payload_bytes": 2127,
+    "within_24kb_limit": true,
+    "wasm_keccak256": "0x5f41711d3de6dc908c25599444c2402722ccce3faf3dcace65bad5878ca55fe6",
+    "stylus_payload_keccak256": "0x2da4094071af473da50b9c7dfa3eb9f20000880146eb5a321ad5b87736c3846e",
+    "onchain_match": null
+  },
+  {
+    "contract": "perps_risk_engine",
+    "wasm_valid": true,
+    "raw_bytes": 5208,
+    "brotli_bytes": 1363,
+    "stylus_payload_bytes": 1367,
+    "within_24kb_limit": true,
+    "wasm_keccak256": "0xf70ba06d49f7d2094aee1a60f2e890cc3023b95dd9a6745993f9c4944ede0d7f",
+    "stylus_payload_keccak256": "0x3417fb95bb23d142c3684fc7a5b1dbee1e145bf3d1cefe22ec60eefccd15358f",
+    "onchain_match": null
+  },
+  {
+    "contract": "stylus_cpi_router",
+    "wasm_valid": true,
+    "raw_bytes": 528,
+    "brotli_bytes": 294,
+    "stylus_payload_bytes": 298,
+    "within_24kb_limit": true,
+    "wasm_keccak256": "0xe89ca0e8dbf453f980c2b7ac749bee9cc2fc352a8846aeed421e93a4152a3ef5",
+    "stylus_payload_keccak256": "0x9f8fb4c8620a4a3777303b1e4776bbb25783ccafa9b13037c4b97071726cf612",
+    "onchain_match": null
+  },
+  {
+    "contract": "circuit_breaker",
+    "wasm_valid": true,
+    "raw_bytes": 7651,
+    "brotli_bytes": 921,
+    "stylus_payload_bytes": 925,
+    "within_24kb_limit": true,
+    "wasm_keccak256": "0xdf87417f3c757317c7e98185aeeadd5ab665c8730902ac964d7e857a797fbbd2",
+    "stylus_payload_keccak256": "0x5b4df1fa8488ca37611614ff66db534f41f86bc903dde4b3063acb502f02e20e",
+    "onchain_match": null
+  },
+  {
+    "contract": "amm_math",
+    "wasm_valid": true,
+    "raw_bytes": 3795,
+    "brotli_bytes": 1617,
+    "stylus_payload_bytes": 1621,
+    "within_24kb_limit": true,
+    "wasm_keccak256": "0xff836c547d4a50396d537d2a26f2effdbb8070b979914621681427e437839cfb",
+    "stylus_payload_keccak256": "0xd6afe032f0498e3fefab86a8cb91e7d1c9291635b36df5011c493dd85e3ddc30",
+    "onchain_match": null
+  },
+  {
+    "contract": "vault_math",
+    "wasm_valid": true,
+    "raw_bytes": 3337,
+    "brotli_bytes": 1006,
+    "stylus_payload_bytes": 1010,
+    "within_24kb_limit": true,
+    "wasm_keccak256": "0x57df88629ff37b0c3d7965e5f70348d5c2e2153bfaecca71aee3a4351adc6eeb",
+    "stylus_payload_keccak256": "0x3cb854654c3ca0520736f19c33fd84f7436b7fd7a2ccce250595909f4aaf8cc1",
+    "onchain_match": null
+  },
+  {
+    "contract": "stableswap_math",
+    "wasm_valid": true,
+    "raw_bytes": 3685,
+    "brotli_bytes": 1576,
+    "stylus_payload_bytes": 1580,
+    "within_24kb_limit": true,
+    "wasm_keccak256": "0x3bc3d6eb879aacbd0860f130898040fecfe50a79ce823e8d05fd7211d29f0146",
+    "stylus_payload_keccak256": "0x23165b2faafa179d3e538214ca90bfa8338c32597e219185e69649af518411ed",
+    "onchain_match": null
+  },
+  {
+    "contract": "poseidon",
+    "wasm_valid": true,
+    "raw_bytes": 2101,
+    "brotli_bytes": 1094,
+    "stylus_payload_bytes": 1098,
+    "within_24kb_limit": true,
+    "wasm_keccak256": "0x7c7d6fdb375ddcb1f327e41e3347e2ff72d8c00e4233759ccd8a8074b2c6bc20",
+    "stylus_payload_keccak256": "0xa3083dc2a5291ae2757a4de5c30254c01c5c6239347914945994e83c52ed4690",
+    "onchain_match": null
+  },
+  {
+    "contract": "field25519",
+    "wasm_valid": true,
+    "raw_bytes": 3351,
+    "brotli_bytes": 695,
+    "stylus_payload_bytes": 699,
+    "within_24kb_limit": true,
+    "wasm_keccak256": "0xe1bb24d40f97f894367fac2b21153b020552e6c5c4c147d9a1bd28a2a597aa64",
+    "stylus_payload_keccak256": "0x23910f8d8f70fabee105a71784058efd0de247aefd6bfac8d0b23a728743f40a",
+    "onchain_match": null
+  }
+]
