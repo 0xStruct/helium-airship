@@ -127,6 +127,7 @@ def main (args : List String) : IO UInt32 := do
     { module := `MathCoprocessor.AmmMath },
     { module := `MathCoprocessor.StableswapMath },
     { module := `MathCoprocessor.ClmmMath },
+    { module := `MathCoprocessor.UInt256Math },
     { module := `CircuitBreaker.State },
     { module := `CircuitBreaker.WasmBuilder }
   ] {}
@@ -237,5 +238,10 @@ def main (args : List String) : IO UInt32 := do
   ]
   emitContractModule outDir "clmm_math.wasm" "IVerifiedClmmMath" "IVerifiedClmmMath.sol"
     standardImports (clmmFns ++ [clmmEntry]) (baseIdx + clmmFns.length) Contracts.MathCoprocessor.ClmmMath.abiMethods
+
+  -- 7. UInt256Math (Full 4-limb 256-bit overflow-checked add/sub)
+  let u256Entry := Contracts.MathCoprocessor.UInt256Math.buildUInt256Entrypoint
+  emitContractModule outDir "uint256_math.wasm" "IVerifiedUInt256Math" "IVerifiedUInt256Math.sol"
+    standardImports [u256Entry] baseIdx Contracts.MathCoprocessor.UInt256Math.abiMethods
 
   return 0

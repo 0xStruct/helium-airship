@@ -78,6 +78,34 @@ def emitStoreBeU256FromI64 (wordPtr : Nat) (tmpLocal : Nat) (valInstrs : List In
       .i32Store8 0 (24 + i) ]
   valInstrs ++ [.localSet tmpLocal] ++ zeroPrefix ++ storeBytes
 
+/-- Emit WASM instructions to load a 4-limb little-endian `UInt256` (`w0, w1, w2, w3`)
+    from a 32-byte big-endian ABI word at `wordPtr` into locals `[baseLocal..baseLocal+3]`. -/
+def emitLoadBeU256Limbs (wordPtr : Nat) (baseLocal : Nat) : List Instr :=
+  -- Big-endian word: bytes 24..32 -> w0, 16..24 -> w1, 8..16 -> w2, 0..8 -> w3
+  (emitLoadBeU64 wordPtr 24 ++ [.localSet baseLocal])
+  ++ (emitLoadBeU64 wordPtr 16 ++ [.localSet (baseLocal + 1)])
+  ++ (emitLoadBeU64 wordPtr 8  ++ [.localSet (baseLocal + 2)])
+  ++ (emitLoadBeU64 wordPtr 0  ++ [.localSet (baseLocal + 3)])
+
+/-- Emit WASM instructions to store a 4-limb `UInt256` from locals `[baseLocal..baseLocal+3]`
+    into a 32-byte big-endian ABI word at `wordPtr`. -/
+def emitStoreBeU256Limbs (wordPtr : Nat) (baseLocal : Nat) : List Instr :=
+  let storeLimb (limbLocal : Nat) (wordOffset : Nat) : List Instr :=
+    [0, 1, 2, 3, 4, 5, 6, 7].flatMap fun i => [
+      .i32Const wordPtr.toUInt32,
+      .localGet limbLocal,
+      .i64Const ((7 - i) * 8).toUInt64,
+      .i64ShrU,
+      .i64Const 0xFF,
+      .i64And,
+      .i32WrapI64,
+      .i32Store8 0 (wordOffset + i)
+    ]
+  storeLimb baseLocal 24
+  ++ storeLimb (baseLocal + 1) 16
+  ++ storeLimb (baseLocal + 2) 8
+  ++ storeLimb (baseLocal + 3) 0
+
 /-- Emit WASM instructions to load a 4-byte big-endian selector from `calldataBase`.
     Leaves `i32` on the WASM stack. -/
 def emitLoadSelector : List Instr :=

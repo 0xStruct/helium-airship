@@ -3,5 +3,6 @@ import MathCoprocessor.VaultMath
 import MathCoprocessor.AmmMath
 import MathCoprocessor.StableswapMath
 import MathCoprocessor.ClmmMath
+import MathCoprocessor.UInt256Math
 import CircuitBreaker.State
 import CircuitBreaker.WasmBuilder
