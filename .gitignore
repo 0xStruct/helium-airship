@@ -7,3 +7,5 @@ benchmarks/rust_baseline/target/
 *.c
 *.o
 .DS_Store
+.env
+.env.*
