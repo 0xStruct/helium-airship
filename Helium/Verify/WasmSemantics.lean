@@ -179,4 +179,43 @@ theorem eval_nop_preserves (st : WasmState) :
     evalInstr .nop st = some st := by
   rfl
 
+/-! ### Compiler Lowering & Multi-Step Preservation Theorems (Task 4) -/
+
+theorem evalInstrs_nil (st : WasmState) :
+    evalInstr.evalInstrs [] st = some st := by
+  rfl
+
+theorem evalInstrs_cons (i : Instr) (is : List Instr) (st : WasmState) :
+    evalInstr.evalInstrs (i :: is) st = (evalInstr i st).bind (evalInstr.evalInstrs is) := by
+  rfl
+
+theorem eval_i64Eq_zero_true_preserves (st : WasmState) :
+    evalInstr.evalInstrs [.i64Const 0, .i64Eq] { st with stack := .i64 0 :: st.stack } =
+      some { st with stack := .i32 1 :: st.stack } := by
+  simp [evalInstr.evalInstrs, evalInstr]
+
+theorem eval_i64Eq_zero_false_preserves (st : WasmState) (v : UInt64) (hne : v ≠ 0) :
+    evalInstr.evalInstrs [.i64Const 0, .i64Eq] { st with stack := .i64 v :: st.stack } =
+      some { st with stack := .i32 0 :: st.stack } := by
+  simp [evalInstr.evalInstrs, evalInstr, hne]
+
+theorem eval_guard_branch_zero_short_circuits (st : WasmState) (thenB elseB : List Instr) :
+    evalInstr (.ifElse .empty thenB elseB) { st with stack := .i32 0 :: st.stack } =
+      evalInstr.evalInstrs elseB st := by
+  simp [evalInstr]
+
+theorem eval_guard_branch_nonzero_takes_then (st : WasmState) (c : UInt32) (hc : c ≠ 0)
+    (thenB elseB : List Instr) :
+    evalInstr (.ifElse .empty thenB elseB) { st with stack := .i32 c :: st.stack } =
+      evalInstr.evalInstrs thenB st := by
+  simp [evalInstr, hc]
+
+theorem eval_store_then_load_roundtrip (st : WasmState) (addr : UInt32) (v : UInt64) :
+    evalInstr.evalInstrs [.i64Store 3 0, .i32Const addr, .i64Load 3 0]
+      { st with stack := .i64 v :: .i32 addr :: st.stack } =
+      some { st with
+        stack := .i64 v :: st.stack
+        mem := fun a => if a = addr.toNat then v else st.mem a } := by
+  simp [evalInstr.evalInstrs, evalInstr]
+
 end Helium.Verify

@@ -107,7 +107,20 @@ def theoremsToAudit : List Name := [
   ``Contracts.NearIntents.IntentPolicy.effectiveDailyUsed_expired_zero,
   ``Contracts.NearIntents.IntentPolicy.effectiveDailyUsed_active_eq,
   ``Contracts.NearIntents.IntentPolicy.canSignMpcDomainTx_invalid_domain_zero,
-  ``Contracts.NearIntents.IntentPolicy.canSignMpcDomainTx_domain_disabled_zero
+  ``Contracts.NearIntents.IntentPolicy.canSignMpcDomainTx_domain_disabled_zero,
+  -- Airship 5: ZK / Privacy Airship (NullifierVerifier)
+  ``Contracts.Privacy.NullifierVerifier.canSpendNullifier_spent_zero,
+  ``Contracts.Privacy.NullifierVerifier.canSpendNullifier_nullifier_mismatch_zero,
+  ``Contracts.Privacy.NullifierVerifier.verifyMerklePath2_mismatch_zero,
+  ``Contracts.Privacy.NullifierVerifier.verifyMerkleStep_left_comm,
+  -- Task 4: Compiler Lowering & Multi-Step Preservation Theorems
+  ``Helium.Verify.evalInstrs_nil,
+  ``Helium.Verify.evalInstrs_cons,
+  ``Helium.Verify.eval_i64Eq_zero_true_preserves,
+  ``Helium.Verify.eval_i64Eq_zero_false_preserves,
+  ``Helium.Verify.eval_guard_branch_zero_short_circuits,
+  ``Helium.Verify.eval_guard_branch_nonzero_takes_then,
+  ``Helium.Verify.eval_store_then_load_roundtrip
 ]
 
 def main : IO UInt32 := do

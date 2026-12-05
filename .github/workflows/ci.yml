@@ -24,8 +24,17 @@ jobs:
           lake build Helium Contracts
           lake env lean --run Main.lean build
 
-      - name: Zero-sorry & standard-axiom audit (94 theorems)
+      - name: Zero-sorry & standard-axiom audit (105 theorems)
         run: lake env lean --run scripts/check_axioms.lean
+
+      - name: Install Foundry & run Solidity integration tests
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: nightly
+
+      - name: Run Foundry forge test (Passkey, Ed25519, Robinhood, IntentVault)
+        working-directory: foundry
+        run: forge test -vvv
 
       - name: Verify Soroban host ABI against canonical env.json
         run: python3 scripts/sync_soroban_env.py

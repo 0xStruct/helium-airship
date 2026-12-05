@@ -10,7 +10,7 @@ Write your protocol math, risk engine, bridge guardrail, or cryptographic precom
 - **CosmWasm v8** (`allocate`/`deallocate`/`interface_version_8`)
 - **Pure / Browser WASM** (`helium_pure.wasm`, 0 imports + TypeScript `.d.ts` for bit-exact frontend ↔ on-chain parity)
 
-> **Formal Verification Audit:** **94 kernel-checked Lean 4 theorems · 0 `sorry` · 0 custom axioms** (verified via `scripts/check_axioms.lean`).
+> **Formal Verification Audit:** **105 kernel-checked Lean 4 theorems · 0 `sorry` · 0 custom axioms** (verified via `scripts/check_axioms.lean`).
 
 ---
 
@@ -40,6 +40,7 @@ Lean 4 Source + Formal Proofs (92 theorems, 0 sorry)
 | **`p256_passkey`** (Kit 1 RIP-7212) | Stylus | 8,289 B | **2,123 B** (8.6%) | Drop-in RIP-7212 `verifyP256(hash, r, s, qx, qy)` |
 | **`perps_risk_engine`** (Kit 2) | Stylus | 5,208 B | **1,363 B** (5.5%) | Asymmetric rounding, liquidation solvency, CLOB matching |
 | **`robinhood_stock_guard`** (Airship 1) | Stylus / Orbit | 4,457 B | **1,176 B** (4.8%) | 1:1 custody mint cap, LULD oracle, LTV & stock-split guards |
+| **`privacy_nullifier`** (Airship 5) | Stylus / Orbit | 4,254 B | **1,360 B** (5.5%) | Goldilocks Poseidon Merkle inclusion + nullifier replay guard |
 | **`stylus_intent_policy`** (Airship 4) | Stylus / Orbit | 3,803 B | **1,156 B** (4.7%) | Bit-exact NEAR Intents slippage, fee & MPC cap policy |
 | **`near_mpc_guard`** (Airship 4 CPI) | NEAR (`v1.signer`) | 2,305 B | — | Stateful 24h auto-rolling cap, replay guard & `v1.signer` CPI |
 | **`near_intent_policy`** (Airship 4) | NEAR Protocol | 1,770 B | — | NEAR register/Borsh twin of `stylus_intent_policy` |
@@ -91,6 +92,8 @@ python3 scripts/helium.py test
 - [Airship 2: Arbitrum Orbit Zero-Fork Genesis Precompile Pack](kits/orbit-airship/README.md)
 - [Airship 3: Arbitrum Core BOLD Semantics & DeFi Parity](kits/arbitrum-core-airship/README.md)
 - [Airship 4: NEAR Intents & Chain Signatures (`v1.signer` MPC)](kits/near-intents-airship/README.md)
+- [Airship 5: ZK / Privacy Airship (Poseidon Merkle + Nullifier)](kits/privacy-airship/README.md)
+- [External SDK Quickstart (`lake` dependency)](examples/README.md)
 - [Kit 1: Verified Passkey & Bridge Crypto](kits/passkey-crypto/README.md)
 - [Kit 2: Verified Perps & CLOB Risk Engine](kits/perps-risk/README.md)
 - [Kit 3: Multi-WASM Twin Guardrail Bridge](kits/bridge-guardrail/README.md)

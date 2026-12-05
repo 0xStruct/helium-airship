@@ -422,3 +422,75 @@ fn test_near_mpc_guard_v1_signer_cpi() -> Result<()> {
     assert!(call_mpc_guard(&mut host, "solver.testnet", "request_mpc_domain_signature", req_cross).is_err());
     Ok(())
 }
+
+#[test]
+fn test_live_near_mpc_ed25519_signature_via_lean_ed25519_wasm() -> Result<()> {
+    // Live NEAR Testnet TX: 3xkySHxo9S1pYvrw3tY3fdjLqm5mxaWcfdBXwF83TuFC (v1.signer-prod.testnet, domain_id=1)
+    // Derived Ed25519 pubkey: ed25519:9JFpT6NNFdHDSaXXw9tghrgpPPZi2dnpeWEvizfS92Jd
+    let pubkey: [u8; 32] = [
+        0x7b, 0x77, 0x39, 0x71, 0xbd, 0x26, 0xa8, 0x31, 0x33, 0x99, 0x16, 0x87, 0xf2, 0xc3, 0xa6, 0x11,
+        0x85, 0x5c, 0xa2, 0x17, 0x7c, 0x5b, 0x41, 0x7d, 0xdf, 0xd8, 0x5d, 0x9c, 0xec, 0xf2, 0x15, 0x9f,
+    ];
+    // Actually decode from base58 directly at runtime for exactness:
+    let b58 = "9JFpT6NNFdHDSaXXw9tghrgpPPZi2dnpeWEvizfS92Jd";
+    let alph = b"123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+    let mut num = [0u8; 32];
+    for ch in b58.bytes() {
+        let mut carry = alph.iter().position(|&x| x == ch).unwrap() as u32;
+        for b in num.iter_mut().rev() {
+            let v = (*b as u32) * 58 + carry;
+            *b = (v & 0xff) as u8;
+            carry = v >> 8;
+        }
+    }
+    let _ = pubkey;
+    let sig: [u8; 64] = [
+        30, 220, 6, 172, 107, 14, 98, 254, 160, 85, 14, 56, 73, 54, 157, 196,
+        117, 151, 64, 250, 32, 114, 103, 123, 100, 119, 44, 119, 189, 147, 200, 75,
+        210, 183, 200, 187, 223, 67, 142, 132, 151, 32, 78, 20, 192, 126, 144, 97,
+        226, 215, 249, 35, 226, 212, 50, 101, 246, 154, 89, 245, 212, 156, 11, 0,
+    ];
+    let msg: [u8; 32] = [
+        198, 244, 183, 62, 2, 226, 147, 142, 30, 28, 128, 86, 211, 177, 179, 32,
+        0, 219, 24, 213, 177, 147, 180, 151, 50, 219, 253, 112, 135, 115, 12, 225,
+    ];
+
+    let mut cd = 0xed255195u32.to_be_bytes().to_vec();
+    cd.extend_from_slice(&num);
+    cd.extend_from_slice(&sig);
+    cd.extend_from_slice(&msg);
+
+    let engine = Engine::default();
+    let module = Module::from_file(&engine, Path::new("../build/ed25519_precompile.wasm"))?;
+    let mut linker = Linker::<StylusHost>::new(&engine);
+    linker.func_wrap("vm_hooks", "read_args", |mut c: Caller<'_, StylusHost>, dest: i32| {
+        let mem = c.get_export("memory").unwrap().into_memory().unwrap();
+        let data = c.data().args.clone();
+        mem.write(&mut c, dest as usize, &data).unwrap();
+    })?;
+    linker.func_wrap("vm_hooks", "write_result", |mut c: Caller<'_, StylusHost>, ptr: i32, len: i32| {
+        let mem = c.get_export("memory").unwrap().into_memory().unwrap();
+        let mut buf = vec![0u8; len as usize];
+        mem.read(&c, ptr as usize, &mut buf).unwrap();
+        c.data_mut().result = buf;
+    })?;
+    linker.func_wrap("vm_hooks", "storage_load_bytes32", |_: Caller<'_, StylusHost>, _: i32, _: i32| {})?;
+    linker.func_wrap("vm_hooks", "storage_cache_bytes32", |_: Caller<'_, StylusHost>, _: i32, _: i32| {})?;
+    linker.func_wrap("vm_hooks", "storage_flush_cache", |_: Caller<'_, StylusHost>, _: i32| {})?;
+    linker.func_wrap("vm_hooks", "msg_sender", |_: Caller<'_, StylusHost>, _: i32| {})?;
+    linker.func_wrap("vm_hooks", "msg_value", |_: Caller<'_, StylusHost>, _: i32| {})?;
+    linker.func_wrap("vm_hooks", "block_timestamp", |_: Caller<'_, StylusHost>| -> i64 { 0 })?;
+    linker.func_wrap("vm_hooks", "native_keccak256", |_: Caller<'_, StylusHost>, _: i32, _: i32, _: i32| {})?;
+    linker.func_wrap("vm_hooks", "emit_log", |_: Caller<'_, StylusHost>, _: i32, _: i32, _: i32| {})?;
+    linker.func_wrap("vm_hooks", "call_contract", |_: Caller<'_, StylusHost>, _: i32, _: i32, _: i32, _: i32, _: i64, _: i32| -> i32 { 0 })?;
+    linker.func_wrap("vm_hooks", "read_return_data", |_: Caller<'_, StylusHost>, _: i32, _: i32, _: i32| -> i32 { 0 })?;
+
+    let cd_len = cd.len() as i32;
+    let mut store = Store::new(&engine, StylusHost { args: cd, ..Default::default() });
+    let inst = linker.instantiate(&mut store, &module)?;
+    let entry = inst.get_typed_func::<i32, i32>(&mut store, "user_entrypoint")?;
+    assert_eq!(entry.call(&mut store, cd_len)?, 0);
+    let verified = u64::from_be_bytes(store.data().result[24..32].try_into().unwrap());
+    assert_eq!(verified, 1, "Live NEAR MPC Ed25519 signature MUST verify on Lean ed25519_precompile.wasm!");
+    Ok(())
+}

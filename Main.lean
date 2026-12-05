@@ -136,7 +136,8 @@ def main (args : List String) : IO UInt32 := do
     { module := `Crypto.Field25519 },
     { module := `Perps.RiskEngine },
     { module := `Robinhood.StockGuard },
-    { module := `NearIntents.IntentPolicy }
+    { module := `NearIntents.IntentPolicy },
+    { module := `Privacy.NullifierVerifier }
   ] {}
 
   let baseIdx := standardImports.length
@@ -610,5 +611,37 @@ def main (args : List String) : IO UInt32 := do
   let nearMpcGuardBytes := emitWasm nearMpcGuardMod
   IO.FS.writeBinFile s!"{outDir}/near_mpc_guard.wasm" nearMpcGuardBytes
   IO.println s!"Emitted {outDir}/near_mpc_guard.wasm ({nearMpcGuardBytes.size} bytes, NEAR stateful v1.signer MPC CPI Guard)"
+
+  -- 19. Airship 5: ZK / Privacy Airship (Poseidon Merkle + Nullifier Verifier -> Stylus WASM)
+  let privDeps := [
+    ``Helium.Math.mul64Hi,
+    ``Helium.Math.mul64Lo,
+    ``Helium.Math.div128Step,
+    ``Helium.Math.div128By64,
+    ``Contracts.Crypto.Poseidon.canon,
+    ``Contracts.Crypto.Poseidon.addMod,
+    ``Contracts.Crypto.Poseidon.mulMod,
+    ``Contracts.Crypto.Poseidon.sbox5,
+    ``Contracts.Crypto.Poseidon.mds0,
+    ``Contracts.Crypto.Poseidon.mds1,
+    ``Contracts.Crypto.Poseidon.mds2,
+    ``Contracts.Crypto.Poseidon.poseidonPerm,
+    ``Contracts.Crypto.Poseidon.poseidonHash2,
+    ``Contracts.Privacy.NullifierVerifier.computeNullifier,
+    ``Contracts.Privacy.NullifierVerifier.verifyMerkleStep,
+    ``Contracts.Privacy.NullifierVerifier.verifyMerklePath2,
+    ``Contracts.Privacy.NullifierVerifier.canSpendNullifier
+  ]
+  let (privFns, privTbl) ← match ← compileModuleDefs env privDeps baseIdx with
+    | .ok r => pure r
+    | .error e => IO.eprintln s!"Privacy NullifierVerifier compile error: {e}"; return 1
+  let privEntry := buildStatelessDispatcher [
+    (0x7a010001, 3, privTbl.get! ``Contracts.Privacy.NullifierVerifier.computeNullifier),
+    (0x7a010002, 6, privTbl.get! ``Contracts.Privacy.NullifierVerifier.verifyMerklePath2),
+    (0x7a010003, 10, privTbl.get! ``Contracts.Privacy.NullifierVerifier.canSpendNullifier)
+  ]
+  emitContractModule outDir "privacy_nullifier.wasm" "IPrivacyNullifier" "IPrivacyNullifier.sol"
+    standardImports (privFns ++ [privEntry]) (baseIdx + privFns.length)
+    Contracts.Privacy.NullifierVerifier.abiMethods
 
   return 0

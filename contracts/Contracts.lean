@@ -16,3 +16,4 @@ import Bridge.BridgePacket
 import Perps.RiskEngine
 import Robinhood.StockGuard
 import NearIntents.IntentPolicy
+import Privacy.NullifierVerifier

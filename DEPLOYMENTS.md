@@ -1,6 +1,6 @@
 # Helium Airship — Live Testnet Deployments
 
-All binaries below were compiled directly from Lean 4 by **Helium Airship** (zero LLVM, zero `sorry`, 94 audited theorems) and verified on public testnets.
+All binaries below were compiled directly from Lean 4 by **Helium Airship** (zero LLVM, zero `sorry`, 105 audited theorems) and verified on public testnets.
 
 ---
 
@@ -29,6 +29,7 @@ All binaries below were compiled directly from Lean 4 by **Helium Airship** (zer
 | **Live `v1.signer-prod.testnet` MPC Threshold Signature TX** | [`2whnAChJ5JbngA6KHa5fcYntyaSJhKYBT1UCmNyMpKo2`](https://explorer.testnet.near.org/transactions/2whnAChJ5JbngA6KHa5fcYntyaSJhKYBT1UCmNyMpKo2) (`11.3 Tgas` / `0.00108 NEAR`) |
 | **Derived Arbitrum EVM Address (`path="arb-vault"`)** | `0xa9761734c0437bc2161ecfe518d99fd2feb19c62` |
 | **Live Cross-Chain Arbitrum Sepolia TX (Signed by NEAR MPC)** | [`0x26b77c8d71955a8878bd7c6111899346aa7a7d53e790ab58db9f27c00adc89b6`](https://sepolia.arbiscan.io/tx/0x26b77c8d71955a8878bd7c6111899346aa7a7d53e790ab58db9f27c00adc89b6) (`status: 0x1`, `from: 0xa976...9c62`, `gasUsed: 38,312`) |
+| **Live `v1.signer-prod.testnet` EdDSA (`domain_id = 1`) MPC TX** | [`3xkySHxo9S1pYvrw3tY3fdjLqm5mxaWcfdBXwF83TuFC`](https://explorer.testnet.near.org/transactions/3xkySHxo9S1pYvrw3tY3fdjLqm5mxaWcfdBXwF83TuFC) (`11.5 Tgas` / `0.00110 NEAR`, derived `ed25519:9JFpT6NNFdHDSaXXw9tghrgpPPZi2dnpeWEvizfS92Jd` — verified by `ed25519_precompile.wasm`) |
 
 ---
 
