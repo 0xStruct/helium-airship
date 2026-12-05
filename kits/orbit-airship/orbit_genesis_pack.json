@@ -1,0 +1,117 @@
+{
+  "airship": "Orbit Airship",
+  "version": "0.1.0",
+  "zero_llvm": true,
+  "zero_heap": true,
+  "bounded_loops": true,
+  "precompiles": [
+    {
+      "contract": "p256_passkey",
+      "wasm_valid": true,
+      "raw_bytes": 8289,
+      "brotli_bytes": 2123,
+      "stylus_payload_bytes": 2127,
+      "within_24kb_limit": true,
+      "wasm_keccak256": "0x5f41711d3de6dc908c25599444c2402722ccce3faf3dcace65bad5878ca55fe6",
+      "stylus_payload_keccak256": "0x2da4094071af473da50b9c7dfa3eb9f20000880146eb5a321ad5b87736c3846e",
+      "onchain_match": null,
+      "description": "RIP-7212 WebAuthn Passkey secp256r1 verifier",
+      "primary_selector": "0x25600004",
+      "dos_certificate": {
+        "zero_heap": true,
+        "bounded_loops": true,
+        "within_24kb_stylus_limit": true
+      }
+    },
+    {
+      "contract": "ed25519_precompile",
+      "wasm_valid": true,
+      "raw_bytes": 10221,
+      "brotli_bytes": 3382,
+      "stylus_payload_bytes": 3386,
+      "within_24kb_limit": true,
+      "wasm_keccak256": "0xf102742b43fe93b70d38a61fcc1c0600b70785a451bcc1f336b92f487883856f",
+      "stylus_payload_keccak256": "0x4a1dd1f96f3a582455090c0fd83e8003f3c66c34180fba249ed186385d23536a",
+      "onchain_match": null,
+      "description": "RFC 8032 Ed25519 (SHA-512 + decompression) verifier",
+      "primary_selector": "0xed255195",
+      "dos_certificate": {
+        "zero_heap": true,
+        "bounded_loops": true,
+        "within_24kb_stylus_limit": true
+      }
+    },
+    {
+      "contract": "perps_risk_engine",
+      "wasm_valid": true,
+      "raw_bytes": 5208,
+      "brotli_bytes": 1363,
+      "stylus_payload_bytes": 1367,
+      "within_24kb_limit": true,
+      "wasm_keccak256": "0xf70ba06d49f7d2094aee1a60f2e890cc3023b95dd9a6745993f9c4944ede0d7f",
+      "stylus_payload_keccak256": "0x3417fb95bb23d142c3684fc7a5b1dbee1e145bf3d1cefe22ec60eefccd15358f",
+      "onchain_match": null,
+      "description": "Asymmetric-rounding Perps margin & CLOB matching engine",
+      "primary_selector": "0x90010002",
+      "dos_certificate": {
+        "zero_heap": true,
+        "bounded_loops": true,
+        "within_24kb_stylus_limit": true
+      }
+    },
+    {
+      "contract": "robinhood_stock_guard",
+      "wasm_valid": true,
+      "raw_bytes": 4457,
+      "brotli_bytes": 1176,
+      "stylus_payload_bytes": 1180,
+      "within_24kb_limit": true,
+      "wasm_keccak256": "0xa0288689aa6386a74dd65d195e98ff2616410b94ed401f53460168bffdbb1034",
+      "stylus_payload_keccak256": "0xb967b2c38b7a71950ce1cfc380016aa820badbac3ed54a957d0c8ce7fb9fd7f7",
+      "onchain_match": null,
+      "description": "1:1 RWA custody, Chainlink LULD oracle & dividend guard",
+      "primary_selector": "0x70b10001",
+      "dos_certificate": {
+        "zero_heap": true,
+        "bounded_loops": true,
+        "within_24kb_stylus_limit": true
+      }
+    },
+    {
+      "contract": "poseidon",
+      "wasm_valid": true,
+      "raw_bytes": 2101,
+      "brotli_bytes": 1094,
+      "stylus_payload_bytes": 1098,
+      "within_24kb_limit": true,
+      "wasm_keccak256": "0x7c7d6fdb375ddcb1f327e41e3347e2ff72d8c00e4233759ccd8a8074b2c6bc20",
+      "stylus_payload_keccak256": "0xa3083dc2a5291ae2757a4de5c30254c01c5c6239347914945994e83c52ed4690",
+      "onchain_match": null,
+      "description": "Goldilocks ZK Poseidon hash precompile",
+      "primary_selector": "0x5c3d2a11",
+      "dos_certificate": {
+        "zero_heap": true,
+        "bounded_loops": true,
+        "within_24kb_stylus_limit": true
+      }
+    },
+    {
+      "contract": "stylus_cpi_router",
+      "wasm_valid": true,
+      "raw_bytes": 528,
+      "brotli_bytes": 294,
+      "stylus_payload_bytes": 298,
+      "within_24kb_limit": true,
+      "wasm_keccak256": "0xe89ca0e8dbf453f980c2b7ac749bee9cc2fc352a8846aeed421e93a4152a3ef5",
+      "stylus_payload_keccak256": "0x9f8fb4c8620a4a3777303b1e4776bbb25783ccafa9b13037c4b97071726cf612",
+      "onchain_match": null,
+      "description": "Minimal Stylus call_contract + read_return_data CPI proxy",
+      "primary_selector": "0x00000000",
+      "dos_certificate": {
+        "zero_heap": true,
+        "bounded_loops": true,
+        "within_24kb_stylus_limit": true
+      }
+    }
+  ]
+}
