@@ -69,6 +69,18 @@
       <button style="background:var(--purple);color:#fff" onclick="runPasskey()">Approve Robinhood Equity Order with Passkey</button>
       <div id="pk-out" class="out">Ready. Serve via <code>python3 -m http.server 8099 --directory robinhood</code> to run live WASM &amp; WebAuthn.</div>
     </section>
+
+    <section class="card full">
+      <h2>5. Robinhood &times; NEAR Intents — Cross-Chain RWA Settlement</h2>
+      <div class="sub">Chains <code>stylus_intent_policy.wasm</code> (1,156 B Brotli, slippage/deadline/fee) + <code>robinhood_stock_guard.wasm</code> (1,176 B Brotli, 1:1 custody &amp; LULD) in one atomic flow.</div>
+      <div style="display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">
+        <label>minSharesOut <input id="ri-min" value="100" /></label>
+        <label>actualSharesOut <input id="ri-act" value="105" /></label>
+        <label>feeBps / maxFeeBps <input id="ri-fee" value="30" /> <input id="ri-maxfee" value="50" /></label>
+      </div>
+      <button style="background:var(--accent);color:#04101d" onclick="runRobinhoodIntent()">Execute Intent Policy + StockGuard Settlement</button>
+      <div id="ri-out" class="out">Ready to verify cross-chain equity intent bounds + 1:1 custody reserve.</div>
+    </section>
   </main>
 
   <script>
@@ -151,6 +163,25 @@
         const v = await callStylus("./wasm/p256_passkey.wasm", cd);
         out.textContent = `[p256_passkey.wasm] Robinhood Passkey Order ${v === 1n ? "✅ VERIFIED (1)" : "❌ FAILED (0)"}`;
       } catch (e) { out.textContent = `Passkey cancelled: ${e.message}`; }
+    }
+
+    async function runRobinhoodIntent() {
+      const minOut = BigInt(document.getElementById("ri-min").value);
+      const actOut = BigInt(document.getElementById("ri-act").value);
+      const fee = BigInt(document.getElementById("ri-fee").value);
+      const maxFee = BigInt(document.getElementById("ri-maxfee").value);
+      const intentOk = await callStylus("./wasm/stylus_intent_policy.wasm", encodeCall("1e410001", [minOut, actOut, 2000n, 1900n, fee, maxFee]));
+      const netOut = await callStylus("./wasm/stylus_intent_policy.wasm", encodeCall("1e410004", [actOut, fee]));
+      const mintOk = await callStylus("./wasm/robinhood_stock_guard.wasm", encodeCall("70b10001", [
+        document.getElementById("m-sup").value, netOut,
+        document.getElementById("m-res").value, document.getElementById("m-halt").value
+      ]));
+      const luldOk = await callStylus("./wasm/robinhood_stock_guard.wasm", encodeCall("70b10002", [
+        document.getElementById("o-px").value, document.getElementById("o-ref").value, 1000n, 1020n, 60n, 500n
+      ]));
+      const settled = intentOk === 1n && mintOk === 1n && luldOk === 1n;
+      document.getElementById("ri-out").textContent =
+        `[stylus_intent_policy + robinhood_stock_guard] intent=${intentOk} netShares=${netOut} custodyMint=${mintOk} luld=${luldOk} -> ${settled ? "✅ ATOMIC SETTLEMENT APPROVED" : "🛑 REJECTED"}`;
     }
   </script>
 </body>

@@ -79,4 +79,11 @@ Deployer: [`0x2d92b09531335cf41a0139f6ab529762932de7fb`](https://sepolia.arbisca
 | **`robinhood_stock_guard` (Airship 1)** | 1,180 B | 308,258 (`0.000031 ETH`) | [`0x4ae65dc9818907136c585d6b508ed9614e7d0312`](https://sepolia.arbiscan.io/address/0x4ae65dc9818907136c585d6b508ed9614e7d0312) | [`0x460071...8f994e`](https://sepolia.arbiscan.io/tx/0x4600710522778a2fe4db762e11bc9b23f5ae76de6e4b49aff7422da1208f994e) |
 | **`privacy_nullifier` (Airship 5)** | 1,364 B | 661,789 (`0.000066 ETH`) | [`0xd33efa2380cc3b70fc27f935f8a28faa55dc1338`](https://sepolia.arbiscan.io/address/0xd33efa2380cc3b70fc27f935f8a28faa55dc1338) | [`0x97e443...592200`](https://sepolia.arbiscan.io/tx/0x97e443f3a316655b3b0097f49ea462abb6cbd22d0b0fb84068c9cb81f8592200) |
 
-**Total Arbitrum Sepolia deployment cost (all 13 contracts):** `0.000484 ETH` (~`0.04452 ETH` remaining on Arbitrum Sepolia).
+**Total Arbitrum Sepolia deployment cost (all 13 Stylus contracts):** `0.000484 ETH` (~`0.04452 ETH` remaining on Arbitrum Sepolia).
+
+### 3b. Arbitrum Sepolia Solidity Vault Wrappers (Wired to Live Stylus Contracts)
+
+| Contract | Contract Address | Deploy TX | Wired Stylus Targets |
+| :--- | :--- | :--- | :--- |
+| **`RobinhoodStockVault`** | [`0xC9A0A47272D4Fc084aE90de41d6FB4875c615c54`](https://sepolia.arbiscan.io/address/0xC9A0A47272D4Fc084aE90de41d6FB4875c615c54) | [`0x245d17...809143`](https://sepolia.arbiscan.io/tx/0x245d176c53cb988155f28b9fcd63c6219097530c6fa5a5c8386c839208809143) | `robinhood_stock_guard` (`0x4ae6...0312`) + `p256_passkey` (`0xff11...9006`) |
+| **`IntentSettlementVault`** | [`0xf037620417b846C8041382c4e01e8AA1830Db234`](https://sepolia.arbiscan.io/address/0xf037620417b846C8041382c4e01e8AA1830Db234) | [`0x5b4a7b...98c46`](https://sepolia.arbiscan.io/tx/0x5b4a7b6a9205ce7f7d24646d4bb05b8dd70cb4619ca7852ba0ffe48a44398c46) | `stylus_intent_policy` (`0x552a...611f`) + `ed25519` (`0x1662...07bb`) + `p256` (`0xff11...9006`) |
