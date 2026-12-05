@@ -10,6 +10,8 @@ import Helium.Math.UInt256
 import Helium.Analysis.InkBounds
 import Helium.Target.PureWasm
 import Helium.Target.Soroban
+import Helium.Target.CosmWasm
+import Helium.Target.Near
 
 namespace Helium
 

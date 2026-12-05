@@ -1,6 +1,7 @@
 .lake/
 build/
-target/
+runner/target/
+benchmarks/rust_baseline/target/
 *.olean
 *.ilean
 *.c

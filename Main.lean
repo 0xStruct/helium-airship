@@ -385,4 +385,59 @@ def main (args : List String) : IO UInt32 := do
   IO.FS.writeBinFile s!"{outDir}/soroban_math.wasm" soroBytes
   IO.println s!"Emitted {outDir}/soroban_math.wasm ({soroBytes.size} bytes, Soroban Val-64 ABI)"
 
+  -- 12. Multi-WASM Target #4: CosmWasm (allocate/deallocate/interface_version_8 + math exports)
+  let cwBase := pureFns.length
+  let cwMod : WasmModule := {
+    imports := []
+    funcs := pureFns ++ [
+      Helium.Target.CosmWasm.makeAllocateFn,
+      Helium.Target.CosmWasm.makeDeallocateFn,
+      Helium.Target.CosmWasm.makeInterfaceVersionFn
+    ]
+    memoryPages := 1
+    exports := [
+      { name := "allocate", desc := .func cwBase },
+      { name := "deallocate", desc := .func (cwBase + 1) },
+      { name := "interface_version_8", desc := .func (cwBase + 2) },
+      { name := "convert_to_shares", desc := .func (pureTbl.get! ``Contracts.MathCoprocessor.VaultMath.convertToShares) },
+      { name := "get_amount_out", desc := .func (pureTbl.get! ``Contracts.MathCoprocessor.AmmMath.getAmountOut) },
+      { name := "memory", desc := .memory 0 }
+    ]
+  }
+  let cwBytes := emitWasm cwMod
+  IO.FS.writeBinFile s!"{outDir}/cosmwasm_math.wasm" cwBytes
+  IO.println s!"Emitted {outDir}/cosmwasm_math.wasm ({cwBytes.size} bytes, CosmWasm v8 ABI)"
+
+  -- 13. Multi-WASM Target #5: NEAR Protocol (env register + Borsh LE ABI)
+  let nearImpLen := Helium.Target.Near.nearImports.length
+  let (nearPureFns, nearTbl) ← match ← compileModuleDefs env [
+    ``Helium.Math.mul64Hi,
+    ``Helium.Math.mul64Lo,
+    ``Helium.Math.div128Step,
+    ``Helium.Math.div128By64,
+    ``Helium.Math.mulDivDown,
+    ``Contracts.MathCoprocessor.VaultMath.convertToShares,
+    ``Contracts.MathCoprocessor.AmmMath.getAmountOut
+  ] nearImpLen with
+    | .ok r => pure r
+    | .error e => IO.eprintln s!"NEAR compile error: {e}"; return 1
+  let nearWrapBase := nearImpLen + nearPureFns.length
+  let nearShares := Helium.Target.Near.wrapNearBorshFn "convert_to_shares" 3
+    (nearTbl.get! ``Contracts.MathCoprocessor.VaultMath.convertToShares)
+  let nearSwap := Helium.Target.Near.wrapNearBorshFn "get_amount_out" 4
+    (nearTbl.get! ``Contracts.MathCoprocessor.AmmMath.getAmountOut)
+  let nearMod : WasmModule := {
+    imports := Helium.Target.Near.nearImports
+    funcs := nearPureFns ++ [nearShares, nearSwap]
+    memoryPages := 1
+    exports := [
+      { name := "convert_to_shares", desc := .func nearWrapBase },
+      { name := "get_amount_out", desc := .func (nearWrapBase + 1) },
+      { name := "memory", desc := .memory 0 }
+    ]
+  }
+  let nearBytes := emitWasm nearMod
+  IO.FS.writeBinFile s!"{outDir}/near_math.wasm" nearBytes
+  IO.println s!"Emitted {outDir}/near_math.wasm ({nearBytes.size} bytes, NEAR register/Borsh ABI)"
+
   return 0
