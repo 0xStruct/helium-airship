@@ -134,7 +134,8 @@ def main (args : List String) : IO UInt32 := do
     { module := `CircuitBreaker.LcnfBreaker },
     { module := `Crypto.Poseidon },
     { module := `Crypto.Field25519 },
-    { module := `Perps.RiskEngine }
+    { module := `Perps.RiskEngine },
+    { module := `Robinhood.StockGuard }
   ] {}
 
   let baseIdx := standardImports.length
@@ -512,5 +513,31 @@ def main (args : List String) : IO UInt32 := do
   let cpiBytes := emitWasm cpiMod
   IO.FS.writeBinFile s!"{outDir}/stylus_cpi_router.wasm" cpiBytes
   IO.println s!"Emitted {outDir}/stylus_cpi_router.wasm ({cpiBytes.size} bytes, Stylus CPI call_contract + read_return_data)"
+
+  -- 17. Robinhood Airship: Tokenized Equity Guardrails (StockGuard -> Stylus WASM)
+  let rhDeps := [
+    ``Helium.Math.mul64Hi,
+    ``Helium.Math.mul64Lo,
+    ``Helium.Math.div128Step,
+    ``Helium.Math.div128By64,
+    ``Helium.Math.mulDivDown,
+    ``Contracts.Robinhood.StockGuard.canMintStock,
+    ``Contracts.Robinhood.StockGuard.checkOraclePrice,
+    ``Contracts.Robinhood.StockGuard.maxBorrowableAgainstStock,
+    ``Contracts.Robinhood.StockGuard.dividendPayout,
+    ``Contracts.Robinhood.StockGuard.applyStockSplit
+  ]
+  let (rhFns, rhTbl) ← match ← compileModuleDefs env rhDeps baseIdx with
+    | .ok r => pure r
+    | .error e => IO.eprintln s!"Robinhood StockGuard compile error: {e}"; return 1
+  let rhEntry := buildStatelessDispatcher [
+    (0x70b10001, 4, rhTbl.get! ``Contracts.Robinhood.StockGuard.canMintStock),
+    (0x70b10002, 6, rhTbl.get! ``Contracts.Robinhood.StockGuard.checkOraclePrice),
+    (0x70b10003, 4, rhTbl.get! ``Contracts.Robinhood.StockGuard.maxBorrowableAgainstStock),
+    (0x70b10004, 3, rhTbl.get! ``Contracts.Robinhood.StockGuard.dividendPayout),
+    (0x70b10005, 3, rhTbl.get! ``Contracts.Robinhood.StockGuard.applyStockSplit)
+  ]
+  emitContractModule outDir "robinhood_stock_guard.wasm" "IRobinhoodStockGuard" "IRobinhoodStockGuard.sol"
+    standardImports (rhFns ++ [rhEntry]) (baseIdx + rhFns.length) Contracts.Robinhood.StockGuard.abiMethods
 
   return 0

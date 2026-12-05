@@ -8,7 +8,7 @@ name = "Helium"
 [[lean_lib]]
 name = "Contracts"
 srcDir = "contracts"
-globs = ["Contracts", "Counter.+", "MathCoprocessor.+", "CircuitBreaker.+", "Crypto.+", "Bridge.+", "Perps.+"]
+globs = ["Contracts", "Counter.+", "MathCoprocessor.+", "CircuitBreaker.+", "Crypto.+", "Bridge.+", "Perps.+", "Robinhood.+"]
 
 [[lean_exe]]
 name = "helium"

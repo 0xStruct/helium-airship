@@ -85,7 +85,14 @@ def theoremsToAudit : List Name := [
   ``Contracts.Perps.RiskEngine.matchOrderFill_le_taker,
   ``Contracts.Perps.RiskEngine.matchOrderFill_le_maker,
   ``Contracts.Perps.RiskEngine.matchOrderFill_zero_if_buy_no_cross,
-  ``Contracts.Perps.RiskEngine.matchOrderFill_zero_if_sell_no_cross
+  ``Contracts.Perps.RiskEngine.matchOrderFill_zero_if_sell_no_cross,
+  -- Robinhood Airship: Tokenized Equity Guardrails (StockGuard)
+  ``Contracts.Robinhood.StockGuard.canMintStock_halted_zero,
+  ``Contracts.Robinhood.StockGuard.canMintStock_respects_custody,
+  ``Contracts.Robinhood.StockGuard.checkOraclePrice_stale_zero,
+  ``Contracts.Robinhood.StockGuard.maxBorrowable_halted_zero,
+  ``Contracts.Robinhood.StockGuard.dividendPayout_zero_supply,
+  ``Contracts.Robinhood.StockGuard.applyStockSplit_zero_den
 ]
 
 def main : IO UInt32 := do
