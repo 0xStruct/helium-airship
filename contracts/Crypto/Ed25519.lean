@@ -3,6 +3,7 @@ import Helium.IR.WasmIR
 import Helium.Stylus.VmHooks
 import Helium.Stylus.Abi
 import Crypto.Field25519
+import Crypto.Sha512
 
 namespace Contracts.Crypto.Ed25519
 
@@ -140,6 +141,21 @@ theorem ed25519_verify_eq_2B :
     ed25519VerifyEquation ed25519Base ed25519Base 2 1 4 = true := by
   decide
 
+/-- RFC 8032 decompression constants: `sqrt(-1) = 2^((p-1)/4) mod p` and `(p-5)/8`. -/
+def ED25519_SQRT_M1 : UInt256 :=
+  ⟨0xC4EE1B274A0EA0B0, 0x2F431806AD2FE478, 0x2B4D00993DFBD7A7, 0x2B8324804FC1DF0B⟩
+
+def ED25519_SQRT_M1_NAT : Nat := 0x2B8324804FC1DF0B2B4D00993DFBD7A72F431806AD2FE478C4EE1B274A0EA0B0
+
+def ED25519_PM5_DIV8 : UInt256 :=
+  ⟨0xFFFFFFFFFFFFFFFD, 0xFFFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFF, 0x0FFFFFFFFFFFFFFF⟩
+
+def ED25519_PM5_DIV8_NAT : Nat := 0x0FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFD
+
+theorem ed25519_sqrt_m1_toNat : ED25519_SQRT_M1.toNat = ED25519_SQRT_M1_NAT := by decide
+theorem ed25519_sqrt_m1_sq : (ED25519_SQRT_M1_NAT * ED25519_SQRT_M1_NAT) % P25519_NAT = P25519_NAT - 1 := by decide
+theorem ed25519_pm5_div8_spec : ED25519_PM5_DIV8_NAT * 8 + 5 = P25519_NAT := by decide
+
 /-! ### Compact Zero-LLVM Stylus WASM Codegen (`ed25519_precompile.wasm`)
 
 Uses 32-byte little-endian 4-limb slots in linear memory with reusable WasmIR helper functions:
@@ -158,6 +174,9 @@ def abiMethods : List AbiMethod := [
   { name := "verifyEd25519Eq", selector := 0xed255193,
     params := [("rx", .uint256), ("ry", .uint256), ("ax", .uint256), ("ay", .uint256),
                ("s", .uint256), ("h", .uint256)],
+    returns := [.uint256], isView := true },
+  { name := "verifyEd25519", selector := 0xed255195,
+    params := [("pubkey", .bytes32), ("sigR", .bytes32), ("sigS", .bytes32)],
     returns := [.uint256], isView := true }
 ]
 
@@ -167,13 +186,16 @@ private def storeLimb (ptrLocal : Nat) (limbOff : Nat) (valInstrs : List Instr) 
 private def loadLimb (ptrLocal : Nat) (limbOff : Nat) : List Instr :=
   [.localGet ptrLocal, .i64Load 3 limbOff]
 
-/-- Helper function indices in `buildEd25519Module` (after `stylusVmHooks`). -/
+/-- Helper function indices in `buildEd25519Module` (after `standardImports`). -/
 private def fnFeAdd (base : Nat) : Nat := base + 0
 private def fnFeSub (base : Nat) : Nat := base + 1
 private def fnFeMul (base : Nat) : Nat := base + 2
 private def fnEdAdd (base : Nat) : Nat := base + 3
 private def fnEdScalarMul (base : Nat) : Nat := base + 4
 private def fnBeToLe (base : Nat) : Nat := base + 5
+private def fnFePow (base : Nat) : Nat := base + 6
+private def fnEdDecompress (base : Nat) : Nat := base + 7
+private def fnSha512 (base : Nat) : Nat := base + 8
 
 /-- Emit `fe_add(dst: i32, a: i32, b: i32)` computing `(a + b) mod (2^255 - 19)`. -/
 private def makeFeAddFn : FuncDef :=
@@ -455,13 +477,13 @@ private def makeEdAddFn (base : Nat) : FuncDef :=
       call3 (fnFeMul base) (dOf 96) [.i32Const sE] [.i32Const sH]
     ] }
 
-/-- Emit `ed_scalarmul(dst: i32, p: i32, sPtr: i32)` computing `[s]P` (256-bit MSB-first). -/
+/-- Emit `ed_scalarmul(dst: i32, p: i32, sPtr: i32, maxBit: i32)` computing `[s]P` (MSB-first). -/
 private def makeEdScalarMulFn (base : Nat) : FuncDef :=
-  -- params: 0=dst, 1=p, 2=sPtr
-  -- locals: 3=bitIdx(i32), 4=limbIdx(i32), 5=bitOff(i32), 6=limbVal(i64)
+  -- params: 0=dst, 1=p, 2=sPtr, 3=maxBit (255 for 256-bit, 511 for 512-bit SHA-512 hash)
+  -- locals: 4=bitIdx(i32), 5=limbIdx(i32), 6=bitOff(i32)
   { name := "ed_scalarmul"
-    sig := { params := [.i32, .i32, .i32], results := [] }
-    locals := [.i32, .i32, .i32, .i64]
+    sig := { params := [.i32, .i32, .i32, .i32], results := [] }
+    locals := [.i32, .i32, .i32]
     body := [
       -- Initialize dst = neutral (0, 1, 1, 0)
       .localGet 0, .i64Const 0, .i64Store 3 0,
@@ -480,23 +502,21 @@ private def makeEdScalarMulFn (base : Nat) : FuncDef :=
       .localGet 0, .i64Const 0, .i64Store 3 104,
       .localGet 0, .i64Const 0, .i64Store 3 112,
       .localGet 0, .i64Const 0, .i64Store 3 120,
-      -- Loop bitIdx = 255 down to 0
-      .i32Const 255, .localSet 3,
+      -- Loop bitIdx = maxBit down to 0
+      .localGet 3, .localSet 4,
       .block .empty [
         .loop .empty [
-          -- dst = ed_add(dst, dst)
           .localGet 0, .localGet 0, .localGet 0, .call (fnEdAdd base),
-          -- test bit bitIdx of sPtr
-          .localGet 3, .i32Const 6, .i32ShrU, .localSet 4,
-          .localGet 3, .i32Const 63, .i32And, .localSet 5,
-          .localGet 2, .localGet 4, .i32Const 3, .i32Shl, .i32Add, .i64Load 3 0,
-          .localGet 5, .i64ExtendI32U, .i64ShrU, .i64Const 1, .i64And,
+          .localGet 4, .i32Const 6, .i32ShrU, .localSet 5,
+          .localGet 4, .i32Const 63, .i32And, .localSet 6,
+          .localGet 2, .localGet 5, .i32Const 3, .i32Shl, .i32Add, .i64Load 3 0,
+          .localGet 6, .i64ExtendI32U, .i64ShrU, .i64Const 1, .i64And,
           .i64Const 0, .i64Ne,
           .ifElse .empty [
             .localGet 0, .localGet 0, .localGet 1, .call (fnEdAdd base)
           ] [],
-          .localGet 3, .i32Eqz, .brIf 1,
-          .localGet 3, .i32Const 1, .i32Sub, .localSet 3,
+          .localGet 4, .i32Eqz, .brIf 1,
+          .localGet 4, .i32Const 1, .i32Sub, .localSet 4,
           .br 0
         ]
       ]
@@ -542,6 +562,172 @@ private def storeU256Const (addr : UInt32) (v : UInt256) : List Instr := [
   .i32Const addr, .i64Const v.w2, .i64Store 3 16,
   .i32Const addr, .i64Const v.w3, .i64Store 3 24
 ]
+
+/-- Emit `fe_pow(dst: i32, basePtr: i32, expPtr: i32)` computing `base^exp mod P25519` (255-bit MSB-first). -/
+private def makeFePowFn (base : Nat) : FuncDef :=
+  -- params: 0=dst, 1=basePtr, 2=expPtr; locals: 3=bitIdx, 4=limbIdx, 5=bitOff
+  { name := "fe_pow"
+    sig := { params := [.i32, .i32, .i32], results := [] }
+    locals := [.i32, .i32, .i32]
+    body := [
+      -- dst = 1
+      .localGet 0, .i64Const 1, .i64Store 3 0,
+      .localGet 0, .i64Const 0, .i64Store 3 8,
+      .localGet 0, .i64Const 0, .i64Store 3 16,
+      .localGet 0, .i64Const 0, .i64Store 3 24,
+      .i32Const 254, .localSet 3,
+      .block .empty [
+        .loop .empty [
+          .localGet 0, .localGet 0, .localGet 0, .call (fnFeMul base),
+          .localGet 3, .i32Const 6, .i32ShrU, .localSet 4,
+          .localGet 3, .i32Const 63, .i32And, .localSet 5,
+          .localGet 2, .localGet 4, .i32Const 3, .i32Shl, .i32Add, .i64Load 3 0,
+          .localGet 5, .i64ExtendI32U, .i64ShrU, .i64Const 1, .i64And,
+          .i64Const 0, .i64Ne,
+          .ifElse .empty [
+            .localGet 0, .localGet 0, .localGet 1, .call (fnFeMul base)
+          ] [],
+          .localGet 3, .i32Eqz, .brIf 1,
+          .localGet 3, .i32Const 1, .i32Sub, .localSet 3,
+          .br 0
+        ]
+      ]
+    ] }
+
+/-- Emit `ed_decompress(dstExt: i32, enc32: i32) -> i32` implementing RFC 8032 §5.1.3 point decompression.
+    Returns `1` and writes `(X, Y, 1, X*Y)` to `dstExt` if valid; returns `0` if invalid. -/
+private def makeEdDecompressFn (base : Nat) : FuncDef :=
+  let sY    : UInt32 := 0x5700
+  let sY2   : UInt32 := 0x5720
+  let sU    : UInt32 := 0x5740
+  let sV    : UInt32 := 0x5760
+  let sV3   : UInt32 := 0x5780
+  let sUV7  : UInt32 := 0x57A0
+  let sX    : UInt32 := 0x57C0
+  let sVX2  : UInt32 := 0x57E0
+  let sNegU : UInt32 := 0x5800
+  let sOne  : UInt32 := 0x5820
+  let sZero : UInt32 := 0x5840
+  let sD    : UInt32 := 0x5860
+  let sExp  : UInt32 := 0x5880
+  let sSqrt : UInt32 := 0x58A0
+  let c3 (f : Nat) (d a b : UInt32) : List Instr := [.i32Const d, .i32Const a, .i32Const b, .call f]
+  let loadY : List Instr := [
+    .i32Const sY, .localGet 1, .i64Load 3 0,  .i64Store 3 0,
+    .i32Const sY, .localGet 1, .i64Load 3 8,  .i64Store 3 8,
+    .i32Const sY, .localGet 1, .i64Load 3 16, .i64Store 3 16,
+    .localGet 1, .i64Load 3 24, .localSet 3,
+    .localGet 3, .i64Const 63, .i64ShrU, .localSet 2,
+    .i32Const sY, .localGet 3, .i64Const 0x7FFFFFFFFFFFFFFF, .i64And, .i64Store 3 24
+  ]
+  let calcX : List Instr := List.flatten [
+    c3 (fnFeMul base) sY2 sY sY,
+    c3 (fnFeSub base) sU sY2 sOne,
+    c3 (fnFeMul base) sV sD sY2,
+    c3 (fnFeAdd base) sV sV sOne,
+    c3 (fnFeMul base) sV3 sV sV,
+    c3 (fnFeMul base) sV3 sV3 sV,
+    c3 (fnFeMul base) sUV7 sV3 sV3,
+    c3 (fnFeMul base) sUV7 sUV7 sV,
+    c3 (fnFeMul base) sUV7 sUV7 sU,
+    c3 (fnFePow base) sX sUV7 sExp,
+    c3 (fnFeMul base) sX sX sV3,
+    c3 (fnFeMul base) sX sX sU,
+    c3 (fnFeMul base) sVX2 sX sX,
+    c3 (fnFeMul base) sVX2 sVX2 sV
+  ]
+  let checkSqrt : List Instr := emitEq256 sVX2 sU ++ [
+    .i32Eqz,
+    .ifElse .empty (
+      c3 (fnFeSub base) sNegU sZero sU ++
+      emitEq256 sVX2 sNegU ++
+      [.i32Eqz, .ifElse .empty [.i32Const 0, .ret] []] ++
+      c3 (fnFeMul base) sX sX sSqrt
+    ) []
+  ]
+  let fixSign : List Instr := emitEq256 sX sZero ++ [
+    .localGet 2, .i64Const 1, .i64Eq, .i32And,
+    .ifElse .empty [.i32Const 0, .ret] [],
+    .i32Const sX, .i64Load 3 0, .i64Const 1, .i64And, .localGet 2, .i64Ne,
+    .ifElse .empty (c3 (fnFeSub base) sX sZero sX) []
+  ]
+  let writeOut : List Instr :=
+    (List.range 4).flatMap (fun i => [.localGet 0, .i32Const sX, .i64Load 3 (i*8), .i64Store 3 (i*8)]) ++
+    (List.range 4).flatMap (fun i => [.localGet 0, .i32Const sY, .i64Load 3 (i*8), .i64Store 3 (32 + i*8)]) ++
+    [.localGet 0, .i64Const 1, .i64Store 3 64,
+     .localGet 0, .i64Const 0, .i64Store 3 72,
+     .localGet 0, .i64Const 0, .i64Store 3 80,
+     .localGet 0, .i64Const 0, .i64Store 3 88,
+     .localGet 0, .i32Const 96, .i32Add, .localGet 0, .localGet 0, .i32Const 32, .i32Add, .call (fnFeMul base),
+     .i32Const 1]
+  { name := "ed_decompress"
+    sig := { params := [.i32, .i32], results := [.i32] }
+    locals := [.i64, .i64]
+    body := List.flatten [
+      storeU256Const sOne UInt256.one,
+      storeU256Const sZero UInt256.zero,
+      storeU256Const sD ED25519_D,
+      storeU256Const sExp ED25519_PM5_DIV8,
+      storeU256Const sSqrt ED25519_SQRT_M1,
+      loadY, calcX, checkSqrt, fixSign, writeOut
+    ] }
+
+private def rfcCopyRA : List Instr := [
+  .i32Const 0, .localSet 6,
+  .block .empty [
+    .loop .empty [
+      .localGet 6, .i32Const 32, .i32GeU, .brIf 1,
+      .i32Const 0x7000, .localGet 6, .i32Add,
+      .i32Const 36, .localGet 6, .i32Add, .i32Load8U 0 0, .i32Store8 0 0,
+      .i32Const 0x7020, .localGet 6, .i32Add,
+      .i32Const 4, .localGet 6, .i32Add, .i32Load8U 0 0, .i32Store8 0 0,
+      .localGet 6, .i32Const 1, .i32Add, .localSet 6,
+      .br 0
+    ]
+  ]
+]
+
+private def rfcCopyMsg : List Instr := [
+  .i32Const 0, .localSet 6,
+  .block .empty [
+    .loop .empty [
+      .localGet 6, .localGet 0, .i32Const 100, .i32Sub, .i32GeU, .brIf 1,
+      .i32Const 0x7040, .localGet 6, .i32Add,
+      .i32Const 100, .localGet 6, .i32Add, .i32Load8U 0 0, .i32Store8 0 0,
+      .localGet 6, .i32Const 1, .i32Add, .localSet 6,
+      .br 0
+    ]
+  ]
+]
+
+private def rfcRunEq (base : Nat) : List Instr := [
+  .i32Const 0x5460, .i32Const 0x5400, .i32Const 0x5420, .call (fnFeMul base),
+  .i32Const 0x5480, .i32Const 0x5400, .i32Const 0x5580, .i32Const 255, .call (fnEdScalarMul base),
+  .i32Const 0x5500, .i32Const 0x5380, .i32Const 0x5900, .i32Const 511, .call (fnEdScalarMul base),
+  .i32Const 0x5500, .i32Const 0x5300, .i32Const 0x5500, .call (fnEdAdd base),
+  .i32Const 0x55C0, .i32Const 0x5480, .i32Const 0x5540, .call (fnFeMul base),
+  .i32Const 0x55E0, .i32Const 0x5500, .i32Const 0x54C0, .call (fnFeMul base),
+  .i32Const 0x5600, .i32Const 0x54A0, .i32Const 0x5540, .call (fnFeMul base),
+  .i32Const 0x5620, .i32Const 0x5520, .i32Const 0x54C0, .call (fnFeMul base)
+]
+
+private def makeVerifyRfc8032Instrs (base : Nat) (retBool : List Instr → List Instr) : List Instr :=
+  List.flatten [
+    [.localGet 0, .i32Const 100, .i32LtU, .ifElse .empty [.i32Const 1, .ret] [],
+     .i32Const 0x5380, .i32Const 4, .call (fnEdDecompress base),
+     .i32Eqz, .ifElse .empty (retBool [.i32Const 0]) [],
+     .i32Const 0x5300, .i32Const 36, .call (fnEdDecompress base),
+     .i32Eqz, .ifElse .empty (retBool [.i32Const 0]) []],
+    rfcCopyRA,
+    rfcCopyMsg,
+    [.i32Const 0x5900, .i32Const 0x7000, .localGet 0, .i32Const 36, .i32Sub, .call (fnSha512 base)],
+    (List.range 4).flatMap fun i => [.i32Const 0x5580, .i32Const 68, .i64Load 3 (i*8), .i64Store 3 (i*8)],
+    storeU256Const 0x5400 ED25519_BX,
+    storeU256Const 0x5420 ED25519_BY,
+    storeU256Const 0x5440 UInt256.one,
+    rfcRunEq base,
+    retBool (emitEq256 0x55C0 0x55E0 ++ emitEq256 0x5600 0x5620 ++ [.i32And])
+  ]
 
 private def makeEntrypoint (base : Nat) : FuncDef :=
   -- Memory layout for entrypoint:
@@ -618,9 +804,9 @@ private def makeEntrypoint (base : Nat) : FuncDef :=
     storeU256Const (pB + 64) UInt256.one,
     [.i32Const (pB + 96), .i32Const pB, .i32Const (pB + 32), .call (fnFeMul base),
      -- lhs = [s]B
-     .i32Const pLhs, .i32Const pB, .i32Const pS, .call (fnEdScalarMul base),
+     .i32Const pLhs, .i32Const pB, .i32Const pS, .i32Const 255, .call (fnEdScalarMul base),
      -- rhs = [h]A then rhs = R + rhs
-     .i32Const pRhs, .i32Const pA, .i32Const pH, .call (fnEdScalarMul base),
+     .i32Const pRhs, .i32Const pA, .i32Const pH, .i32Const 255, .call (fnEdScalarMul base),
      .i32Const pRhs, .i32Const pR, .i32Const pRhs, .call (fnEdAdd base),
      -- Check projective equality: lhs.X * rhs.Z == rhs.X * lhs.Z && lhs.Y * rhs.Z == rhs.Y * lhs.Z
      .i32Const t1, .i32Const pLhs, .i32Const (pRhs + 64), .call (fnFeMul base),
@@ -629,9 +815,10 @@ private def makeEntrypoint (base : Nat) : FuncDef :=
      .i32Const t4, .i32Const (pRhs + 32), .i32Const (pLhs + 64), .call (fnFeMul base)],
     retBool (emitEq256 t1 t2 ++ emitEq256 t3 t4 ++ [.i32And])
   ]
+  let handleVerifyRfc8032 := makeVerifyRfc8032Instrs base retBool
   { name := "user_entrypoint"
     sig := { params := [.i32], results := [.i32] }
-    locals := [.i32, .i64, .i64, .i64, .i64]
+    locals := [.i32, .i64, .i64, .i64, .i64, .i32]
     body := List.flatten [
       [.localGet 0, .i32Const 4, .i32LtU, .ifElse .empty [.i32Const 1, .ret] [],
        .i32Const MemMap.calldataBase.toUInt32, .call HookIdx.readArgs],
@@ -639,6 +826,7 @@ private def makeEntrypoint (base : Nat) : FuncDef :=
       [.localGet 1, .i32Const 0xed255191, .i32Eq, .ifElse .empty handleIsOnCurve []],
       [.localGet 1, .i32Const 0xed255192, .i32Eq, .ifElse .empty handleMulMod []],
       [.localGet 1, .i32Const 0xed255193, .i32Eq, .ifElse .empty handleVerifyEq []],
+      [.localGet 1, .i32Const 0xed255195, .i32Eq, .ifElse .empty handleVerifyRfc8032 []],
       [.i32Const 1]
     ] }
 
@@ -650,7 +838,10 @@ def buildEd25519Module : WasmModule :=
     makeFeMulFn,
     makeEdAddFn base,
     makeEdScalarMulFn base,
-    makeBeToLeFn
+    makeBeToLeFn,
+    makeFePowFn base,
+    makeEdDecompressFn base,
+    Contracts.Crypto.Sha512.makeSha512Fn
   ]
   let entry := makeEntrypoint base
   { imports := standardImports

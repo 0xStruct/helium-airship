@@ -85,6 +85,34 @@ fn kit1_ed25519_full_256bit_verification() -> Result<()> {
         0,
         "tampered Ed25519 scalar s must be rejected"
     );
+
+    // 3. Full Drop-In RFC 8032 verifyEd25519(pubkey32, sigR32, sigS32, msg) with on-chain decompression + SHA-512!
+    let verify_rfc8032 = |pk_hex: &str, sig_hex: &str, msg: &[u8]| -> Result<u64> {
+        let mut cd = 0xed255195u32.to_be_bytes().to_vec();
+        cd.extend_from_slice(&hex::decode(pk_hex)?);
+        cd.extend_from_slice(&hex::decode(sig_hex)?); // R (32) || S (32)
+        cd.extend_from_slice(msg);
+        Ok(decode_u64_word(&call_stylus(wasm, &cd)?))
+    };
+
+    // Official RFC 8032 §7.1 TEST 1 (empty message "")
+    let pk1 = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
+    let sig1 = "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e06522490155\
+                5fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b";
+    assert_eq!(verify_rfc8032(pk1, sig1, b"")?, 1, "RFC 8032 Test 1 (empty msg) must verify");
+    assert_eq!(verify_rfc8032(pk1, sig1, b"X")?, 0, "RFC 8032 Test 1 with tampered msg must fail");
+
+    // Official RFC 8032 §7.1 TEST 2 (1-byte message 0x72)
+    let pk2 = "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c";
+    let sig2 = "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da\
+                085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00";
+    assert_eq!(verify_rfc8032(pk2, sig2, &[0x72])?, 1, "RFC 8032 Test 2 (0x72) must verify");
+
+    // Official RFC 8032 §7.1 TEST 3 (2-byte message 0xaf82)
+    let pk3 = "fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025";
+    let sig3 = "6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac\
+                18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a";
+    assert_eq!(verify_rfc8032(pk3, sig3, &[0xaf, 0x82])?, 1, "RFC 8032 Test 3 (0xaf82) must verify");
     Ok(())
 }
 
