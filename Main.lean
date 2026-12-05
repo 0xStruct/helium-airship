@@ -243,10 +243,13 @@ def main (args : List String) : IO UInt32 := do
   emitContractModule outDir "clmm_math.wasm" "IVerifiedClmmMath" "IVerifiedClmmMath.sol"
     standardImports (clmmFns ++ [clmmEntry]) (baseIdx + clmmFns.length) Contracts.MathCoprocessor.ClmmMath.abiMethods
 
-  -- 7. UInt256Math (Full 4-limb 256-bit overflow-checked add/sub)
-  let u256Entry := Contracts.MathCoprocessor.UInt256Math.buildUInt256Entrypoint
+  -- 7. UInt256Math (Full 4-limb 256-bit add/sub/mul)
+  let (u256Fns, _) ← match ← compileModuleDefs env [``Helium.Math.mul64Hi] baseIdx with
+    | .ok r => pure r
+    | .error e => IO.eprintln s!"UInt256Math compile error: {e}"; return 1
+  let u256Entry := Contracts.MathCoprocessor.UInt256Math.buildUInt256Entrypoint baseIdx
   emitContractModule outDir "uint256_math.wasm" "IVerifiedUInt256Math" "IVerifiedUInt256Math.sol"
-    standardImports [u256Entry] baseIdx Contracts.MathCoprocessor.UInt256Math.abiMethods
+    standardImports (u256Fns ++ [u256Entry]) (baseIdx + 1) Contracts.MathCoprocessor.UInt256Math.abiMethods
 
   -- 8. CircuitBreaker compiled directly from Lean 4 LCNF + Stylus Intrinsics
   let cbDeps := [

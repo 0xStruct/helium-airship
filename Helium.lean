@@ -12,6 +12,7 @@ import Helium.Target.PureWasm
 import Helium.Target.Soroban
 import Helium.Target.CosmWasm
 import Helium.Target.Near
+import Helium.Verify.WasmSemantics
 
 namespace Helium
 

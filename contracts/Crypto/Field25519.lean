@@ -32,7 +32,47 @@ def subMod (x y : UInt256) : UInt256 :=
   if UInt256.lt x y then UInt256.sub (UInt256.add x P25519) y
   else UInt256.sub x y
 
+/-- Reduce a 512-bit product `(lo, hi)` modulo `P25519 = 2^255 - 19`
+    using the identity `2^256 ≡ 38 (mod P25519)`. -/
+def reduce512Mod25519 (lo hi : UInt256) : UInt256 :=
+  let (hi38Lo, hi38Hi) := UInt256.mul512 hi (UInt256.ofUInt64 38)
+  let (s1, c1) := UInt256.addWithCarry lo hi38Lo
+  -- Remaining top bits: (hi38Hi.w0 + c1) * 38 fits in UInt64 (< 38 * 39)
+  let rem := (hi38Hi.w0 + c1) * 38
+  let (s2, c2) := UInt256.addWithCarry s1 (UInt256.ofUInt64 rem)
+  let s3 := if c2 != 0 then UInt256.add s2 (UInt256.ofUInt64 38) else s2
+  reduceOnce (reduceOnce s3)
+
+/-- Full 256-bit Curve25519 field multiplication `(x * y) mod (2^255 - 19)`. -/
+def mulMod (x y : UInt256) : UInt256 :=
+  let (lo, hi) := UInt256.mul512 x y
+  reduce512Mod25519 lo hi
+
+/-- Curve25519 field squaring `x^2 mod (2^255 - 19)`. -/
+def sqMod (x : UInt256) : UInt256 := mulMod x x
+
+/-- Twisted Edwards curve constant `d = -121665 / 121666 mod (2^255 - 19)`. -/
+def ED25519_D : UInt256 :=
+  ⟨0x75EB4DCA135978A3, 0x00700A4D4141D8AB, 0x8CC740797779E898, 0x52036CEE2B6FFE73⟩
+
+/-- Check whether affine point `(x, y)` lies on Ed25519: `-x^2 + y^2 ≡ 1 + d*x^2*y^2 (mod P25519)`. -/
+def isOnEd25519 (x y : UInt256) : Bool :=
+  let x2 := sqMod x
+  let y2 := sqMod y
+  let lhs := subMod y2 x2
+  let rhs := addMod UInt256.one (mulMod ED25519_D (mulMod x2 y2))
+  UInt256.eq lhs rhs
+
 /-! ### Formal Curve25519 Field Proofs (Zero `sorry`) -/
+
+/-- Fundamental Curve25519 reduction identity: `2^256 ≡ 38 (mod 2^255 - 19)`. -/
+theorem two_pow_256_mod_p25519 : 2^256 % P25519_NAT = 38 := by
+  decide
+
+set_option maxRecDepth 4000 in
+/-- The neutral point `(0, 1)` lies on Ed25519. -/
+theorem ed25519_neutral_on_curve : isOnEd25519 UInt256.zero UInt256.one = true := by
+  decide
 
 theorem addMod_no_overflow (x y : UInt256)
     (hx : x.toNat < P25519_NAT) (hy : y.toNat < P25519_NAT) :

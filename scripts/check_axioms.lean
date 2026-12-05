@@ -36,8 +36,16 @@ def theoremsToAudit : List Name := [
   ``Contracts.Crypto.Poseidon.canon_lt,
   ``Contracts.Crypto.Poseidon.poseidonPerm_base,
   ``Contracts.Crypto.Field25519.P25519_toNat,
+  ``Contracts.Crypto.Field25519.two_pow_256_mod_p25519,
+  ``Contracts.Crypto.Field25519.ed25519_neutral_on_curve,
   ``Contracts.Crypto.Field25519.addMod_no_overflow,
-  ``Contracts.Crypto.Field25519.addMod_sum_lt_two_p
+  ``Contracts.Crypto.Field25519.addMod_sum_lt_two_p,
+  ``Helium.Verify.evalInstrs_append,
+  ``Helium.Verify.eval_i64Add_preserves,
+  ``Helium.Verify.eval_i64Sub_preserves,
+  ``Helium.Verify.eval_i64Mul_preserves,
+  ``Helium.Verify.eval_stepInc_preserves,
+  ``Helium.Verify.eval_ifElse_preserves
 ]
 
 def main : IO UInt32 := do
