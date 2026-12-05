@@ -314,4 +314,69 @@ def main (args : List String) : IO UInt32 := do
   emitContractModule outDir "poseidon.wasm" "IVerifiedPoseidon" "IVerifiedPoseidon.sol"
     standardImports (posFns ++ [posEntry]) (baseIdx + posFns.length) Contracts.Crypto.Poseidon.abiMethods
 
+  -- 10. Multi-WASM Target #2: Pure / Browser WASM (0 host imports + TypeScript .d.ts)
+  let pureDeps := [
+    ``Helium.Math.mul64Hi,
+    ``Helium.Math.mul64Lo,
+    ``Helium.Math.div128Step,
+    ``Helium.Math.div128By64,
+    ``Helium.Math.mulDivDown,
+    ``Helium.Math.mulDivUp,
+    ``Contracts.MathCoprocessor.VaultMath.convertToShares,
+    ``Contracts.MathCoprocessor.VaultMath.convertToAssets,
+    ``Contracts.MathCoprocessor.AmmMath.getAmountOut,
+    ``Contracts.MathCoprocessor.StableswapMath.getDStep,
+    ``Contracts.MathCoprocessor.StableswapMath.getD,
+    ``Contracts.Crypto.Poseidon.canon,
+    ``Contracts.Crypto.Poseidon.addMod,
+    ``Contracts.Crypto.Poseidon.mulMod,
+    ``Contracts.Crypto.Poseidon.sbox5,
+    ``Contracts.Crypto.Poseidon.mds0,
+    ``Contracts.Crypto.Poseidon.mds1,
+    ``Contracts.Crypto.Poseidon.mds2,
+    ``Contracts.Crypto.Poseidon.poseidonPerm,
+    ``Contracts.Crypto.Poseidon.poseidonHash2
+  ]
+  let (pureFns, pureTbl) ← match ← compileModuleDefs env pureDeps 0 with
+    | .ok r => pure r
+    | .error e => IO.eprintln s!"PureWasm compile error: {e}"; return 1
+  let pureMod := Helium.Target.PureWasm.buildPureModule pureFns [
+    ("convertToShares", pureTbl.get! ``Contracts.MathCoprocessor.VaultMath.convertToShares),
+    ("convertToAssets", pureTbl.get! ``Contracts.MathCoprocessor.VaultMath.convertToAssets),
+    ("getAmountOut", pureTbl.get! ``Contracts.MathCoprocessor.AmmMath.getAmountOut),
+    ("getD", pureTbl.get! ``Contracts.MathCoprocessor.StableswapMath.getD),
+    ("poseidonHash2", pureTbl.get! ``Contracts.Crypto.Poseidon.poseidonHash2)
+  ]
+  let pureBytes := emitWasm pureMod
+  IO.FS.writeBinFile s!"{outDir}/helium_pure.wasm" pureBytes
+  let dts := Helium.Target.PureWasm.generateDts [
+    ("convertToShares", ["assets", "totalAssets", "totalSupply"]),
+    ("convertToAssets", ["shares", "totalAssets", "totalSupply"]),
+    ("getAmountOut", ["amountIn", "reserveIn", "reserveOut", "feeBps"]),
+    ("getD", ["x", "y", "amp"]),
+    ("poseidonHash2", ["left", "right"])
+  ]
+  IO.FS.writeFile s!"{outDir}/helium_pure.d.ts" dts
+  IO.println s!"Emitted {outDir}/helium_pure.wasm ({pureBytes.size} bytes, 0 imports) and {outDir}/helium_pure.d.ts"
+
+  -- 11. Multi-WASM Target #3: Stellar Soroban Val-64 Adapter
+  let sorobanBase := pureFns.length
+  let soroShares := Helium.Target.Soroban.wrapSorobanU64Small "convert_to_shares" 3
+    (pureTbl.get! ``Contracts.MathCoprocessor.VaultMath.convertToShares)
+  let soroSwap := Helium.Target.Soroban.wrapSorobanU64Small "get_amount_out" 4
+    (pureTbl.get! ``Contracts.MathCoprocessor.AmmMath.getAmountOut)
+  let soroMod : WasmModule := {
+    imports := []
+    funcs := pureFns ++ [soroShares, soroSwap]
+    memoryPages := 1
+    exports := [
+      { name := "convert_to_shares", desc := .func sorobanBase },
+      { name := "get_amount_out", desc := .func (sorobanBase + 1) },
+      { name := "memory", desc := .memory 0 }
+    ]
+  }
+  let soroBytes := emitWasm soroMod
+  IO.FS.writeBinFile s!"{outDir}/soroban_math.wasm" soroBytes
+  IO.println s!"Emitted {outDir}/soroban_math.wasm ({soroBytes.size} bytes, Soroban Val-64 ABI)"
+
   return 0

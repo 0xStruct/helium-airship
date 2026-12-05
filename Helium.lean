@@ -8,6 +8,8 @@ import Helium.Lower.LcnfToWasm
 import Helium.Math.MulDiv
 import Helium.Math.UInt256
 import Helium.Analysis.InkBounds
+import Helium.Target.PureWasm
+import Helium.Target.Soroban
 
 namespace Helium
 

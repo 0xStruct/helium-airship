@@ -8,6 +8,9 @@ RUNNER="./runner/target/release/helium-runner"
 echo "==> Building Helium (Lean 4 proofs + compiler)..."
 "$LAKE" build
 
+echo "==> Auditing zero-sorry & standard axioms across all theorems..."
+"$LAKE" env lean --run scripts/check_axioms.lean
+
 echo "==> Compiling Counter contract -> build/counter.wasm..."
 "$LAKE" env lean --run Main.lean build
 
@@ -36,3 +39,6 @@ cargo test --manifest-path runner/Cargo.toml --release --test phase2_fuzz -- --n
 echo "==> Running Phase 3 CircuitBreaker adversarial trace..."
 "$RUNNER" build/circuit_breaker.wasm --check-only
 cargo test --manifest-path runner/Cargo.toml --release --test phase3_circuit_breaker -- --nocapture
+
+echo "==> Running Phase 8 Multi-WASM tests (Pure/Browser WASM + Stellar Soroban Val-64)..."
+cargo test --manifest-path runner/Cargo.toml --release --test phase8_multi_wasm -- --nocapture
