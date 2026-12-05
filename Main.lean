@@ -114,7 +114,8 @@ private def emitContractModule (outDir wasmName solIface solName : String)
   let wasmBytes := emitWasm mod
   IO.FS.writeBinFile s!"{outDir}/{wasmName}" wasmBytes
   IO.FS.writeFile s!"{outDir}/{solName}" (generateSolInterface solIface methods)
-  IO.println s!"Emitted {outDir}/{wasmName} ({wasmBytes.size} bytes) and {outDir}/{solName}"
+  let boundSummary := Helium.Analysis.summarizeModule mod
+  IO.println s!"Emitted {outDir}/{wasmName} ({wasmBytes.size} bytes, {boundSummary}) and {outDir}/{solName}"
 
 def main (args : List String) : IO UInt32 := do
   let outDir := args.headD "build"

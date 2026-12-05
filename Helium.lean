@@ -7,6 +7,7 @@ import Helium.Stylus.Intrinsics
 import Helium.Lower.LcnfToWasm
 import Helium.Math.MulDiv
 import Helium.Math.UInt256
+import Helium.Analysis.InkBounds
 
 namespace Helium
 
