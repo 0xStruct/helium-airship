@@ -159,4 +159,24 @@ theorem eval_localSet_localGet (st : WasmState) (idx : Nat) (v : Val) (hlt : idx
     simp
   simp [evalInstr.evalInstrs, evalInstr, hlt, hget]
 
+theorem eval_i64Eq_preserves (st : WasmState) (i j : Nat) (a b : UInt64)
+    (hi : st.locals[i]? = some (.i64 a)) (hj : st.locals[j]? = some (.i64 b)) :
+    evalInstr.evalInstrs [.localGet i, .localGet j, .i64Eq] st =
+      some { st with stack := .i32 (if a == b then 1 else 0) :: st.stack } := by
+  simp [evalInstr.evalInstrs, evalInstr, hi, hj]
+
+theorem eval_i64LtU_preserves (st : WasmState) (i j : Nat) (a b : UInt64)
+    (hi : st.locals[i]? = some (.i64 a)) (hj : st.locals[j]? = some (.i64 b)) :
+    evalInstr.evalInstrs [.localGet i, .localGet j, .i64LtU] st =
+      some { st with stack := .i32 (if a < b then 1 else 0) :: st.stack } := by
+  simp [evalInstr.evalInstrs, evalInstr, hi, hj]
+
+theorem eval_drop_preserves (st : WasmState) (v : Val) :
+    evalInstr .drop { st with stack := v :: st.stack } = some st := by
+  simp [evalInstr]
+
+theorem eval_nop_preserves (st : WasmState) :
+    evalInstr .nop st = some st := by
+  rfl
+
 end Helium.Verify
