@@ -46,7 +46,7 @@
       <div class="sub" style="margin:4px 0 0">Zero-LLVM compiler targeting Arbitrum Stylus, NEAR Protocol, Stellar Soroban &amp; Browser WASM</div>
     </div>
     <div class="badges">
-      <span class="badge purple">69 Audited Theorems &middot; 0 sorry</span>
+      <span class="badge purple">74 Audited Theorems &middot; 0 sorry</span>
       <span id="wasm-status" class="badge">Loading helium_pure.wasm...</span>
     </div>
   </header>
@@ -82,6 +82,22 @@
       <label>Poseidon left / right <input id="p-l" value="1" /> <input id="p-r" value="2" /></label>
       <button onclick="runPoseidon()">Compute Poseidon Hash</button>
       <div id="p-out" class="out">—</div>
+    </section>
+
+    <section class="card full">
+      <h2>Live Kit 1 Crypto Precompiles in Browser (RIP-7212 P-256 Passkey &amp; RFC 8032 Ed25519)</h2>
+      <div class="sub">Runs the exact Stylus binaries <code>p256_passkey.wasm</code> (2,123 B Brotli) and <code>ed25519_precompile.wasm</code> (3,382 B Brotli) directly in-browser via a 10-line JS <code>vm_hooks</code> shim.</div>
+      <div style="display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">
+        <div>
+          <button onclick="runP256Vector()">Verify RFC 6979 P-256 Vector (RIP-7212)</button>
+          <button style="background:#a78bfa" onclick="runWebAuthnPasskey()">Sign &amp; Verify with Touch ID / Passkey</button>
+        </div>
+        <div>
+          <button style="background:#22c55e" onclick="runEd25519Rfc8032()">Verify RFC 8032 Ed25519 (SHA-512 + Decompress)</button>
+          <button style="background:#f59e0b" onclick="runEd25519Tamper()">Test Tampered Ed25519 Signature (Must Reject)</button>
+        </div>
+      </div>
+      <div id="crypto-out" class="out">Click any button above to execute verified 256-bit elliptic-curve WASM live in your browser.</div>
     </section>
 
     <section class="card full">
@@ -146,7 +162,7 @@
   <script>
     let wasm = null;
     const fallbackContracts = [
-      { name: "Ed25519Precompile (Kit 1)", raw_bytes: 4661, brotli_bytes: 1542, category: "256-bit Ed25519 Bridge/AA", invariant_ok: true },
+      { name: "Ed25519Precompile (Kit 1 RFC 8032)", raw_bytes: 10221, brotli_bytes: 3382, category: "Drop-in SHA-512 + Ed25519", invariant_ok: true },
       { name: "P256Passkey (Kit 1 RIP-7212)", raw_bytes: 8289, brotli_bytes: 2123, category: "Drop-in WebAuthn secp256r1", invariant_ok: true },
       { name: "PerpsRiskEngine (Kit 2)", raw_bytes: 5208, brotli_bytes: 1363, category: "Perps Margin + CLOB Fill", invariant_ok: true },
       { name: "StylusCpiRouter", raw_bytes: 528, brotli_bytes: 280, category: "Cross-Contract Call (CPI)", invariant_ok: true },
@@ -222,6 +238,132 @@
       const r = BigInt(document.getElementById("p-r").value);
       const h = wasm.poseidonHash2(l, r);
       document.getElementById("p-out").textContent = `poseidonHash2(${l}, ${r}) = ${h}`;
+    }
+
+    function hexToBytes(h) {
+      const clean = h.replace(/^0x/, "").replace(/\s+/g, "");
+      const out = new Uint8Array(clean.length / 2);
+      for (let i = 0; i < out.length; i++) out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+      return out;
+    }
+
+    async function callStylusWasm(url, calldata) {
+      let result = new Uint8Array(0);
+      let mem = null;
+      const noop = () => {};
+      const imports = {
+        vm_hooks: {
+          read_args: (dest) => new Uint8Array(mem.buffer, dest, calldata.length).set(calldata),
+          write_result: (ptr, len) => { result = new Uint8Array(mem.buffer.slice(ptr, ptr + len)); },
+          storage_load_bytes32: noop, storage_cache_bytes32: noop, storage_flush_cache: noop,
+          msg_sender: noop, msg_value: noop, block_timestamp: () => 0n,
+          native_keccak256: noop, emit_log: noop
+        }
+      };
+      const bytes = await fetch(url).then(r => r.arrayBuffer());
+      const { instance } = await WebAssembly.instantiate(bytes, imports);
+      mem = instance.exports.memory;
+      const t0 = performance.now();
+      const status = instance.exports.user_entrypoint(calldata.length);
+      const dt = (performance.now() - t0).toFixed(2);
+      const val = result.length === 32 ? result[31] : -1;
+      return { status, val, dt };
+    }
+
+    async function runP256Vector() {
+      const cd = hexToBytes(
+        "25600004" +
+        "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf" +
+        "efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf3716" +
+        "f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8" +
+        "60fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6" +
+        "7903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299"
+      );
+      const r = await callStylusWasm("../build/p256_passkey.wasm", cd);
+      document.getElementById("crypto-out").textContent =
+        `[p256_passkey.wasm RIP-7212] status=${r.status} verified=${r.val === 1 ? "✅ VALID (1)" : "❌ INVALID (0)"} | ${r.dt} ms in browser WASM`;
+    }
+
+    async function runEd25519Rfc8032() {
+      const cd = hexToBytes(
+        "ed255195" +
+        "fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025" +
+        "6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac" +
+        "18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a" +
+        "af82"
+      );
+      const r = await callStylusWasm("../build/ed25519_precompile.wasm", cd);
+      document.getElementById("crypto-out").textContent =
+        `[ed25519_precompile.wasm RFC 8032 Test 3] status=${r.status} verified=${r.val === 1 ? "✅ VALID (1)" : "❌ INVALID (0)"} | ${r.dt} ms in browser WASM`;
+    }
+
+    async function runEd25519Tamper() {
+      const cd = hexToBytes(
+        "ed255195" +
+        "fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025" +
+        "6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac" +
+        "18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a" +
+        "af83"
+      );
+      const r = await callStylusWasm("../build/ed25519_precompile.wasm", cd);
+      document.getElementById("crypto-out").textContent =
+        `[ed25519_precompile.wasm Tamper Test] status=${r.status} verified=${r.val === 0 ? "✅ REJECTED (0)" : "❌ UNEXPECTED"} | ${r.dt} ms`;
+    }
+
+    function parseDerSig(der) {
+      let off = 2; // 0x30 len
+      if (der[off++] !== 0x02) throw new Error("bad DER r");
+      let rLen = der[off++];
+      let r = der.slice(off, off + rLen); off += rLen;
+      if (der[off++] !== 0x02) throw new Error("bad DER s");
+      let sLen = der[off++];
+      let s = der.slice(off, off + sLen);
+      const pad32 = (b) => {
+        if (b.length > 32) b = b.slice(b.length - 32);
+        const out = new Uint8Array(32); out.set(b, 32 - b.length); return out;
+      };
+      return { r: pad32(r), s: pad32(s) };
+    }
+
+    async function runWebAuthnPasskey() {
+      const out = document.getElementById("crypto-out");
+      if (!window.PublicKeyCredential || !navigator.credentials) {
+        out.textContent = "WebAuthn requires localhost or HTTPS with Passkey support.";
+        return;
+      }
+      try {
+        out.textContent = "Prompting OS Passkey (Touch ID / Face ID)...";
+        const challenge = crypto.getRandomValues(new Uint8Array(32));
+        const cred = await navigator.credentials.create({
+          publicKey: {
+            challenge,
+            rp: { name: "Helium Airship" },
+            user: { id: crypto.getRandomValues(new Uint8Array(16)), name: "pilot@helium.airship", displayName: "Helium Pilot" },
+            pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+            authenticatorSelection: { userVerification: "preferred" }
+          }
+        });
+        const spki = new Uint8Array(cred.response.getPublicKey());
+        // Uncompressed P-256 point is last 65 bytes of SPKI (0x04 || x(32) || y(32))
+        const qx = spki.slice(spki.length - 64, spki.length - 32);
+        const qy = spki.slice(spki.length - 32);
+        const assertion = await navigator.credentials.get({
+          publicKey: { challenge, allowCredentials: [{ id: cred.rawId, type: "public-key" }], userVerification: "preferred" }
+        });
+        const authData = new Uint8Array(assertion.response.authenticatorData);
+        const clientHash = new Uint8Array(await crypto.subtle.digest("SHA-256", assertion.response.clientDataJSON));
+        const signed = new Uint8Array(authData.length + 32);
+        signed.set(authData, 0); signed.set(clientHash, authData.length);
+        const msgHash = new Uint8Array(await crypto.subtle.digest("SHA-256", signed));
+        const { r, s } = parseDerSig(new Uint8Array(assertion.response.signature));
+        const cd = new Uint8Array(4 + 160);
+        cd.set([0x25, 0x60, 0x00, 0x04], 0);
+        cd.set(msgHash, 4); cd.set(r, 36); cd.set(s, 68); cd.set(qx, 100); cd.set(qy, 132);
+        const res = await callStylusWasm("../build/p256_passkey.wasm", cd);
+        out.textContent = `[LIVE WebAuthn Passkey -> p256_passkey.wasm] status=${res.status} verified=${res.val === 1 ? "✅ LIVE PASSKEY VERIFIED (1)" : "❌ FAILED"} | ${res.dt} ms`;
+      } catch (e) {
+        out.textContent = `WebAuthn cancelled or unavailable: ${e.message}`;
+      }
     }
 
     init();
