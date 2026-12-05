@@ -46,7 +46,7 @@
       <div class="sub" style="margin:4px 0 0">Zero-LLVM compiler targeting Arbitrum Stylus, NEAR Protocol, Stellar Soroban &amp; Browser WASM</div>
     </div>
     <div class="badges">
-      <span class="badge purple">61 Audited Theorems &middot; 0 sorry</span>
+      <span class="badge purple">69 Audited Theorems &middot; 0 sorry</span>
       <span id="wasm-status" class="badge">Loading helium_pure.wasm...</span>
     </div>
   </header>
@@ -147,7 +147,7 @@
     let wasm = null;
     const fallbackContracts = [
       { name: "Ed25519Precompile (Kit 1)", raw_bytes: 4661, brotli_bytes: 1542, category: "256-bit Ed25519 Bridge/AA", invariant_ok: true },
-      { name: "P256Passkey (Kit 1)", raw_bytes: 6052, brotli_bytes: 1879, category: "WebAuthn secp256r1 AA", invariant_ok: true },
+      { name: "P256Passkey (Kit 1 RIP-7212)", raw_bytes: 8289, brotli_bytes: 2123, category: "Drop-in WebAuthn secp256r1", invariant_ok: true },
       { name: "PerpsRiskEngine (Kit 2)", raw_bytes: 5208, brotli_bytes: 1363, category: "Perps Margin + CLOB Fill", invariant_ok: true },
       { name: "StylusCpiRouter", raw_bytes: 528, brotli_bytes: 280, category: "Cross-Contract Call (CPI)", invariant_ok: true },
       { name: "CircuitBreaker", raw_bytes: 7651, brotli_bytes: 921, category: "3-Chain Bridge Guardrail", invariant_ok: true },

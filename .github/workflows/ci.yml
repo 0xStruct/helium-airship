@@ -1,0 +1,43 @@
+name: Helium Airship CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install elan & Lean 4 toolchain
+        run: |
+          curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build Lean 4 proofs & emit Multi-WASM artifacts
+        run: |
+          lake build Helium Contracts
+          lake env lean --run Main.lean build
+
+      - name: Zero-sorry & standard-axiom audit (69 theorems)
+        run: lake env lean --run scripts/check_axioms.lean
+
+      - name: Verify Soroban host ABI against canonical env.json
+        run: python3 scripts/sync_soroban_env.py
+
+      - name: Run Rust/Wasmtime differential, crypto & cross-chain test suites
+        working-directory: runner
+        run: cargo test
+
+      - name: Verify Stylus WASM Brotli sizes (< 24 KB limit)
+        working-directory: runner
+        run: |
+          cargo build --bin helium_verify
+          for w in ed25519_precompile p256_passkey perps_risk_engine circuit_breaker amm_math vault_math poseidon stylus_cpi_router; do
+            ./target/debug/helium_verify --wasm "../build/${w}.wasm" --name "$w"
+          done
