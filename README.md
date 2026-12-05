@@ -1,5 +1,7 @@
 # Helium Airship
 
+[![Helium Airship CI](https://github.com/0xStruct/helium-airship/actions/workflows/ci.yml/badge.svg)](https://github.com/0xStruct/helium-airship/actions/workflows/ci.yml)
+
 **Zero-LLVM Lean 4 → Minimal WebAssembly (WASM) Compiler & Formally Verified Multi-Chain Smart Contract Suite**
 
 Write your protocol math, risk engine, bridge guardrail, or cryptographic precompile **once in Lean 4**, formally prove its invariants with **zero `sorry`**, and compile directly to tiny, heap-free WASM binaries (`298 B – 2,127 B` Brotli) targeting:
@@ -53,18 +55,20 @@ Lean 4 Source + Formal Proofs (92 theorems, 0 sorry)
 
 ---
 
-## Live Multi-Chain Testnet Deployments (17 Live Contracts)
+## Live Multi-Chain Testnet Deployments (18 Live Contracts)
 
 Full deployment manifest, gas costs, and explorer links are in [DEPLOYMENTS.md](DEPLOYMENTS.md):
 
-- **NEAR Testnet (3 contracts + live MPC threshold signature):**
-  - `helium-airship-01.testnet` (`near_circuit_breaker.wasm` — `0.774 Tgas` deploy, `1.9 Tgas` `set_limits`)
-  - `intent.helium-airship-01.testnet` (`near_intent_policy.wasm` — `1,770 B`, `0.713 Tgas` deploy, live RPC verified)
-  - `mpc.helium-airship-01.testnet` (`near_mpc_guard.wasm` — `2,305 B`, `0.751 Tgas` deploy, live **`v1.signer-prod.testnet`** threshold ECDSA signature TX [`sSKXaa8a1wDTVDz3XGTHarZvEFagpZzLTNppt7UJYTs`](https://explorer.testnet.near.org/transactions/sSKXaa8a1wDTVDz3XGTHarZvEFagpZzLTNppt7UJYTs) verified against derived Arbitrum EVM address `0xa9761734c0437bc2161ecfe518d99fd2feb19c62`)
+- **NEAR Testnet (3 contracts + live ECDSA & EdDSA MPC cross-chain execution):**
+  - `helium-airship-01.testnet` (`near_circuit_breaker.wasm` — `0.774 Tgas` deploy)
+  - `intent.helium-airship-01.testnet` (`near_intent_policy.wasm` — `1,770 B`, `0.713 Tgas` deploy)
+  - `mpc.helium-airship-01.testnet` (`near_mpc_guard.wasm` — `3,831 B`, ECDSA + EdDSA `v1.signer-prod.testnet` CPI guard):
+    - **Arbitrum Sepolia (ECDSA `domain_id = 0`):** [`0x26b77c...c89b6`](https://sepolia.arbiscan.io/tx/0x26b77c8d71955a8878bd7c6111899346aa7a7d53e790ab58db9f27c00adc89b6) (`from: 0xa976...9c62`, `status: 0x1`)
+    - **Stellar Testnet (EdDSA `domain_id = 1`):** [`164b0f30...9457`](https://stellar.expert/explorer/testnet/tx/164b0f30790e28cfb768dccf840f5215d25d21570f7ff9b9dcfa0390dfad9457) (ledger `6056917`, `successful: true`)
 - **Stellar Soroban Testnet (2 contracts):**
   - `CCCZTSFRBWTYKUHGLGH2V4FC5PCUPMZTCF6IAQ6R4OWHPXRS6QRYYWE5` (`soroban_circuit_breaker.wasm` — live `global_supply() → 0`)
   - `CDI7CY6JTFXW7YQTQR6W2KDMNTLNZH45NCSFRKNBWE27US7W4NLBK73S` (`soroban_math.wasm` — live `get_amount_out(1000, 100000, 100000, 30) → 987`)
-- **Arbitrum Sepolia (12 contracts):** All 12 Stylus `0xEFF00000` + Brotli contracts (including `stylus_intent_policy` and `robinhood_stock_guard`) deployed and 100% bit-for-bit verified via `eth_getCode` + `helium_verify --onchain-hex` (`0.000418 ETH` total across all 12 contracts).
+- **Arbitrum Sepolia (13 contracts):** All 13 Stylus `0xEFF00000` + Brotli contracts (including `stylus_intent_policy`, `robinhood_stock_guard`, and `privacy_nullifier` at `0xd33e...1338`) deployed and 100% bit-for-bit verified via `eth_getCode` + `helium_verify --onchain-hex` (`0.000484 ETH` total across all 13 contracts).
 
 ---
 
