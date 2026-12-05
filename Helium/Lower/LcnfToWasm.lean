@@ -2,6 +2,7 @@ import Lean
 import Helium.IR.WasmIR
 import Helium.Stylus.VmHooks
 import Helium.Stylus.Abi
+import Helium.Stylus.Intrinsics
 
 namespace Helium.Lower
 
@@ -133,6 +134,8 @@ private def lowerPrimConst (name : Name) (retTy : ValType) (args : Array Arg) : 
     else return some ((← emitLastTwo) ++ [.i64Eq])
   | ``BEq.beq | ``UInt64.decEq | ``Nat.beq =>
     return some ((← emitLastTwo) ++ [.i64Eq])
+  | ``bne =>
+    return some ((← emitLastTwo) ++ [.i64Ne])
   | .str .anonymous "instDecidableEqBool" =>
     return some ((← emitLastTwo) ++ [.i32Eq])
   | ``UInt64.decLt | ``Nat.blt | .str .anonymous "instDecidableLtUInt64" =>
@@ -154,6 +157,117 @@ private def lowerPrimConst (name : Name) (retTy : ValType) (args : Array Arg) : 
   | ``Bool.and => return some ((← emitArgs 2) ++ [.i32And])
   | ``Bool.or => return some ((← emitArgs 2) ++ [.i32Or])
   | ``Bool.not => return some ((← emitArgs 1) ++ [.i32Eqz])
+  -- Stylus vm_hooks intrinsics
+  | ``Helium.Stylus.Intrinsics.sload =>
+    let slotArg ← emitArgs 1
+    let tmp ← allocLocal .i64
+    let code :=
+      slotArg ++ [
+        .localSet tmp,
+        .i32Const MemMap.slotKeyPtr.toUInt32, .i64Const 0, .i64Store 3 0,
+        .i32Const MemMap.slotKeyPtr.toUInt32, .i64Const 0, .i64Store 3 8,
+        .i32Const MemMap.slotKeyPtr.toUInt32, .i64Const 0, .i64Store 3 16,
+        .i32Const MemMap.slotKeyPtr.toUInt32, .i64Const 0, .i64Store 3 24,
+        .i32Const MemMap.slotKeyPtr.toUInt32, .localGet tmp, .i32WrapI64, .i32Store8 0 31,
+        .i32Const MemMap.slotKeyPtr.toUInt32, .i32Const MemMap.slotValPtr.toUInt32,
+        .call HookIdx.storageLoadBytes32
+      ] ++ emitLoadBeU64 MemMap.slotValPtr 24
+    return some code
+  | ``Helium.Stylus.Intrinsics.sstore =>
+    let argsCode ← emitArgs 2
+    let slotTmp ← allocLocal .i64
+    let valTmp ← allocLocal .i64
+    let code :=
+      argsCode ++ [
+        .localSet valTmp, .localSet slotTmp,
+        .i32Const MemMap.slotKeyPtr.toUInt32, .i64Const 0, .i64Store 3 0,
+        .i32Const MemMap.slotKeyPtr.toUInt32, .i64Const 0, .i64Store 3 8,
+        .i32Const MemMap.slotKeyPtr.toUInt32, .i64Const 0, .i64Store 3 16,
+        .i32Const MemMap.slotKeyPtr.toUInt32, .i64Const 0, .i64Store 3 24,
+        .i32Const MemMap.slotKeyPtr.toUInt32, .localGet slotTmp, .i32WrapI64, .i32Store8 0 31
+      ] ++ emitStoreBeU256FromI64 MemMap.slotValPtr valTmp [.localGet valTmp] ++ [
+        .i32Const MemMap.slotKeyPtr.toUInt32, .i32Const MemMap.slotValPtr.toUInt32,
+        .call HookIdx.storageCacheBytes32,
+        .i64Const 0
+      ]
+    return some code
+  | ``Helium.Stylus.Intrinsics.sflush =>
+    return some [.i32Const 1, .call HookIdx.storageFlushCache, .i64Const 0]
+  | ``Helium.Stylus.Intrinsics.blockTimestamp =>
+    return some [.call HookIdx.blockTimestamp]
+  | ``Helium.Stylus.Intrinsics.writeReturnU64 =>
+    let valCode ← emitArgs 1
+    let tmp ← allocLocal .i64
+    return some (emitStoreBeU256FromI64 MemMap.returnBase tmp valCode ++ [
+      .i32Const MemMap.returnBase.toUInt32, .i32Const 32,
+      .call HookIdx.writeResult, .i64Const 0
+    ])
+  | ``Helium.Stylus.Intrinsics.isNonceUsed =>
+    let code :=
+      ([0, 8, 16, 24].flatMap fun off => [
+        .i32Const MemMap.keccakInPtr.toUInt32,
+        .i32Const (MemMap.calldataBase + 4).toUInt32,
+        .i64Load 3 off, .i64Store 3 off
+      ]) ++ [
+        .i32Const MemMap.keccakInPtr.toUInt32, .i64Const 0, .i64Store 3 32,
+        .i32Const MemMap.keccakInPtr.toUInt32, .i64Const 0, .i64Store 3 40,
+        .i32Const MemMap.keccakInPtr.toUInt32, .i64Const 0, .i64Store 3 48,
+        .i32Const MemMap.keccakInPtr.toUInt32, .i64Const 0, .i64Store 3 56,
+        .i32Const MemMap.keccakInPtr.toUInt32, .i32Const 8, .i32Store8 0 63,
+        .i32Const MemMap.keccakInPtr.toUInt32, .i32Const 64,
+        .i32Const MemMap.slotKeyPtr.toUInt32, .call HookIdx.nativeKeccak256,
+        .i32Const MemMap.slotKeyPtr.toUInt32, .i32Const MemMap.slotValPtr.toUInt32,
+        .call HookIdx.storageLoadBytes32
+      ] ++ emitLoadBeU64 MemMap.slotValPtr 24 ++ [.i64Const 0, .i64Ne, .i64ExtendI32U]
+    return some code
+  | ``Helium.Stylus.Intrinsics.markNonceUsed =>
+    let tmp ← allocLocal .i64
+    let code := [
+      .i32Const MemMap.keccakInPtr.toUInt32, .i32Const 64,
+      .i32Const MemMap.slotKeyPtr.toUInt32, .call HookIdx.nativeKeccak256
+    ] ++ emitStoreBeU256FromI64 MemMap.slotValPtr tmp [.i64Const 1] ++ [
+      .i32Const MemMap.slotKeyPtr.toUInt32, .i32Const MemMap.slotValPtr.toUInt32,
+      .call HookIdx.storageCacheBytes32, .i64Const 0
+    ]
+    return some code
+  | ``Helium.Stylus.Intrinsics.isAdminOrInit =>
+    let allowCode ← emitArgs 1
+    let allowTmp ← allocLocal .i64
+    let resTmp ← allocLocal .i64
+    let isEq : List Instr := [0, 8, 16, 24].foldl (fun acc off =>
+      let c := [.i32Const MemMap.slotValPtr.toUInt32, .i64Load 3 off,
+                .i32Const MemMap.senderPtr.toUInt32, .i64Load 3 off, .i64Eq]
+      if acc.isEmpty then c else acc ++ c ++ [.i32And]) []
+    let isZero : List Instr := [0, 8, 16, 24].foldl (fun acc off =>
+      let z := [.i32Const MemMap.slotValPtr.toUInt32, .i64Load 3 off, .i64Eqz]
+      if acc.isEmpty then z else acc ++ z ++ [.i32And]) []
+    let storeAdmin : List Instr :=
+      ([0, 8, 16, 24].flatMap fun off => [
+        .i32Const MemMap.slotValPtr.toUInt32,
+        .i32Const MemMap.senderPtr.toUInt32, .i64Load 3 off, .i64Store 3 off
+      ]) ++ [
+        .i32Const MemMap.slotKeyPtr.toUInt32, .i32Const MemMap.slotValPtr.toUInt32,
+        .call HookIdx.storageCacheBytes32, .i64Const 1, .localSet resTmp
+      ]
+    let code := allowCode ++ [
+      .localSet allowTmp,
+      .i32Const MemMap.slotKeyPtr.toUInt32, .i64Const 0, .i64Store 3 0,
+      .i32Const MemMap.slotKeyPtr.toUInt32, .i64Const 0, .i64Store 3 8,
+      .i32Const MemMap.slotKeyPtr.toUInt32, .i64Const 0, .i64Store 3 16,
+      .i32Const MemMap.slotKeyPtr.toUInt32, .i64Const 0, .i64Store 3 24,
+      .i32Const MemMap.slotKeyPtr.toUInt32, .i32Const MemMap.slotValPtr.toUInt32,
+      .call HookIdx.storageLoadBytes32,
+      .i32Const MemMap.senderPtr.toUInt32, .i64Const 0, .i64Store 3 0,
+      .i32Const MemMap.senderPtr.toUInt32, .i64Const 0, .i64Store 3 8,
+      .i32Const MemMap.senderPtr.toUInt32, .i64Const 0, .i64Store 3 16,
+      .i32Const MemMap.senderPtr.toUInt32, .i64Const 0, .i64Store 3 24,
+      .i32Const (MemMap.senderPtr + 12).toUInt32, .call HookIdx.msgSender
+    ] ++ isEq ++ [.i64ExtendI32U, .localSet resTmp] ++ [
+      .localGet allowTmp, .i64Const 0, .i64Ne,
+      .ifElse .empty (isZero ++ [.ifElse .empty storeAdmin []]) [],
+      .localGet resTmp
+    ]
+    return some code
   | _ => return none
 
 private partial def lowerCode (code : Code) : LowerM (List Instr) := do

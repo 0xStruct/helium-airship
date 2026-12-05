@@ -139,7 +139,16 @@ fn decode_u64(ret: &[u8]) -> u64 {
 
 #[test]
 fn adversarial_circuit_breaker_trace() {
-    let wasm_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../build/circuit_breaker.wasm");
+    run_trace("../build/circuit_breaker.wasm");
+}
+
+#[test]
+fn adversarial_circuit_breaker_lcnf_trace() {
+    run_trace("../build/circuit_breaker_lcnf.wasm");
+}
+
+fn run_trace(rel_path: &str) {
+    let wasm_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(rel_path);
     let mut config = Config::new();
     config.consume_fuel(true);
     let engine = Engine::new(&config).unwrap();

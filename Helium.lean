@@ -3,6 +3,7 @@ import Helium.Emit.Leb128
 import Helium.Emit.WasmEmit
 import Helium.Stylus.VmHooks
 import Helium.Stylus.Abi
+import Helium.Stylus.Intrinsics
 import Helium.Lower.LcnfToWasm
 import Helium.Math.MulDiv
 import Helium.Math.UInt256

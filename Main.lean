@@ -129,7 +129,8 @@ def main (args : List String) : IO UInt32 := do
     { module := `MathCoprocessor.ClmmMath },
     { module := `MathCoprocessor.UInt256Math },
     { module := `CircuitBreaker.State },
-    { module := `CircuitBreaker.WasmBuilder }
+    { module := `CircuitBreaker.WasmBuilder },
+    { module := `CircuitBreaker.LcnfBreaker }
   ] {}
 
   let baseIdx := standardImports.length
@@ -243,5 +244,47 @@ def main (args : List String) : IO UInt32 := do
   let u256Entry := Contracts.MathCoprocessor.UInt256Math.buildUInt256Entrypoint
   emitContractModule outDir "uint256_math.wasm" "IVerifiedUInt256Math" "IVerifiedUInt256Math.sol"
     standardImports [u256Entry] baseIdx Contracts.MathCoprocessor.UInt256Math.abiMethods
+
+  -- 8. CircuitBreaker compiled directly from Lean 4 LCNF + Stylus Intrinsics
+  let cbDeps := [
+    ``Contracts.CircuitBreaker.Lcnf.lcnfMint,
+    ``Contracts.CircuitBreaker.Lcnf.lcnfOutflow,
+    ``Contracts.CircuitBreaker.Lcnf.lcnfPause,
+    ``Contracts.CircuitBreaker.Lcnf.lcnfUnpause,
+    ``Contracts.CircuitBreaker.Lcnf.lcnfSetLimits,
+    ``Contracts.CircuitBreaker.Lcnf.lcnfGlobalSupply,
+    ``Contracts.CircuitBreaker.Lcnf.lcnfIsPaused,
+    ``Contracts.CircuitBreaker.Lcnf.lcnfRemainingCap
+  ]
+  let (cbFns, cbTbl) ← match ← compileModuleDefs env cbDeps baseIdx with
+    | .ok r => pure r
+    | .error e => IO.eprintln s!"CircuitBreaker LCNF compile error: {e}"; return 1
+  let cbLcnfEntry : FuncDef :=
+    let route (sel minLen : Nat) (argOffsets : List Nat) (fnName : Name) : List Instr :=
+      let fnIdx := cbTbl.get! fnName
+      let loads := argOffsets.flatMap fun off => emitLoadBeU64 (MemMap.calldataBase + off) 24
+      [
+        .localGet 1, .i32Const sel.toUInt32, .i32Eq,
+        .ifElse .empty (
+          [.localGet 0, .i32Const minLen.toUInt32, .i32LtU, .ifElse .empty [.i32Const 1, .ret] []]
+          ++ loads ++ [.call fnIdx, .i32WrapI64, .ret]
+        ) []
+      ]
+    let body := [
+      .localGet 0, .i32Const 4, .i32LtU, .ifElse .empty [.i32Const 1, .ret] [],
+      .i32Const MemMap.calldataBase.toUInt32, .call HookIdx.readArgs
+    ] ++ emitLoadSelector ++ [.localSet 1]
+      ++ route 0x1a2b3c4d 68 [36] ``Contracts.CircuitBreaker.Lcnf.lcnfMint
+      ++ route 0x2b3c4d5e 68 [36] ``Contracts.CircuitBreaker.Lcnf.lcnfOutflow
+      ++ route 0x3c4d5e6f 4  []   ``Contracts.CircuitBreaker.Lcnf.lcnfPause
+      ++ route 0x3f4ba83a 4  []   ``Contracts.CircuitBreaker.Lcnf.lcnfUnpause
+      ++ route 0x4d5e6f70 100 [4, 36, 68] ``Contracts.CircuitBreaker.Lcnf.lcnfSetLimits
+      ++ route 0x5e6f7081 4  []   ``Contracts.CircuitBreaker.Lcnf.lcnfGlobalSupply
+      ++ route 0xb187bd26 4  []   ``Contracts.CircuitBreaker.Lcnf.lcnfIsPaused
+      ++ route 0x6f708192 4  []   ``Contracts.CircuitBreaker.Lcnf.lcnfRemainingCap
+      ++ [.i32Const 1]
+    { name := "user_entrypoint", sig := { params := [.i32], results := [.i32] }, locals := [.i32], body := body }
+  emitContractModule outDir "circuit_breaker_lcnf.wasm" "ICircuitBreaker" "ICircuitBreaker.sol"
+    standardImports (cbFns ++ [cbLcnfEntry]) (baseIdx + cbFns.length) Contracts.CircuitBreaker.abiMethods
 
   return 0

@@ -6,3 +6,4 @@ import MathCoprocessor.ClmmMath
 import MathCoprocessor.UInt256Math
 import CircuitBreaker.State
 import CircuitBreaker.WasmBuilder
+import CircuitBreaker.LcnfBreaker
