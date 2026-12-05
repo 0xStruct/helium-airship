@@ -63,7 +63,26 @@ def hasData : Nat := 1
 def getData : Nat := 2
 def getTimestamp : Nat := 3
 def requireAuth : Nat := 4
+-- Extended Soroban Cross-Contract Call hooks from canonical `env.json` (`mod=d`, `fn=_`/`0`)
+def callContract : Nat := 5
+def tryCallContract : Nat := 6
 end SoroHook
+
+/-- Extended Soroban host imports including canonical `env.json` Cross-Contract Calls (`d._` = `call`, `d.0` = `try_call`). -/
+def sorobanCpiImports : List ImportFunc := sorobanImports ++ [
+  { modName := "d", fieldName := "_", -- call(contract: AddressObject, func: Symbol, args: VecObject) -> Val
+    sig := { params := [.i64, .i64, .i64], results := [.i64] } },     -- 5
+  { modName := "d", fieldName := "0", -- try_call(contract: AddressObject, func: Symbol, args: VecObject) -> Val
+    sig := { params := [.i64, .i64, .i64], results := [.i64] } }      -- 6
+]
+
+/-- Emit a Soroban cross-contract call `d._(contractVal, funcSymVal, argsVecVal)` leaving the returned `Val` (`i64`) on stack. -/
+def emitSorobanCrossCall (contractLocal funcSymLocal argsVecLocal : Nat) : List Instr := [
+  .localGet contractLocal,
+  .localGet funcSymLocal,
+  .localGet argsVecLocal,
+  .call SoroHook.callContract
+]
 
 /-- Wrap an internal `i64 -> ... -> i64` Helium function with Stellar Soroban's
     64-bit tagged `U64Small` `Val` ABI. -/

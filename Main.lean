@@ -501,4 +501,10 @@ def main (args : List String) : IO UInt32 := do
   emitContractModule outDir "perps_risk_engine.wasm" "IVerifiedPerpsRiskEngine" "IVerifiedPerpsRiskEngine.sol"
     standardImports (perpsFns ++ [perpsEntry]) (baseIdx + perpsFns.length) Contracts.Perps.RiskEngine.abiMethods
 
+  -- 16. Stylus Cross-Contract Call (CPI) Router
+  let cpiMod := Contracts.Bridge.buildStylusCpiRouterModule
+  let cpiBytes := emitWasm cpiMod
+  IO.FS.writeBinFile s!"{outDir}/stylus_cpi_router.wasm" cpiBytes
+  IO.println s!"Emitted {outDir}/stylus_cpi_router.wasm ({cpiBytes.size} bytes, Stylus CPI call_contract + read_return_data)"
+
   return 0

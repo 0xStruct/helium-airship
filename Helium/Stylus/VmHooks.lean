@@ -40,7 +40,30 @@ def msgValue : Nat := 6
 def blockTimestamp : Nat := 7
 def nativeKeccak256 : Nat := 8
 def emitLog : Nat := 9
+-- Extended CPI hooks (available when importing `stylusCpiImports`)
+def callContract : Nat := 10
+def readReturnData : Nat := 11
 end HookIdx
+
+/-- Extended Arbitrum Stylus `vm_hooks` including Cross-Contract Calls (CPI). -/
+def stylusCpiImports : List ImportFunc := standardImports ++ [
+  { modName := "vm_hooks", fieldName := "call_contract",
+    sig := { params := [.i32, .i32, .i32, .i32, .i64, .i32], results := [.i32] } }, -- 10
+  { modName := "vm_hooks", fieldName := "read_return_data",
+    sig := { params := [.i32, .i32, .i32], results := [.i32] } }                     -- 11
+]
+
+/-- Emit a Stylus cross-contract call (`call_contract`) leaving the status `i32` (0 = ok) on stack. -/
+def emitCallContract (contractPtr calldataPtr calldataLen valuePtr : UInt32)
+    (gas : UInt64) (returnLenPtr : UInt32) : List Instr := [
+  .i32Const contractPtr,
+  .i32Const calldataPtr,
+  .i32Const calldataLen,
+  .i32Const valuePtr,
+  .i64Const gas,
+  .i32Const returnLenPtr,
+  .call HookIdx.callContract
+]
 
 -- Static 1-page (64 KB) linear memory map for heap-free Stylus contracts.
 namespace MemMap

@@ -42,7 +42,35 @@ def registerLen : Nat := 7
 def blockTimestamp : Nat := 8
 def keccak256 : Nat := 9
 def panicUtf8 : Nat := 10
+-- Extended NEAR Cross-Contract Call (Promise) hooks (when importing `nearCpiImports`)
+def promiseBatchCreate : Nat := 11
+def promiseBatchActionFunctionCall : Nat := 12
+def promiseReturn : Nat := 13
 end NearHook
+
+/-- Extended NEAR `"env"` host imports including cross-contract Promise Batch CPI (e.g., NEP-141 transfers). -/
+def nearCpiImports : List ImportFunc := nearImports ++ [
+  { modName := "env", fieldName := "promise_batch_create",
+    sig := { params := [.i64, .i64], results := [.i64] } },                              -- 11
+  { modName := "env", fieldName := "promise_batch_action_function_call",
+    sig := { params := [.i64, .i64, .i64, .i64, .i64, .i64, .i64], results := [] } },    -- 12
+  { modName := "env", fieldName := "promise_return",
+    sig := { params := [.i64], results := [] } }                                         -- 13
+]
+
+/-- Emit a NEAR cross-contract Promise call (`promise_batch_create` + `action_function_call` + `promise_return`).
+    `promiseIdxLocal` is an `i64` local holding the promise ID. -/
+def emitNearCrossCall (acctLen acctPtr methodLen methodPtr argsLen argsPtr amountPtr gas : UInt64)
+    (promiseIdxLocal : Nat) : List Instr := [
+  .i64Const acctLen, .i64Const acctPtr, .call NearHook.promiseBatchCreate,
+  .localSet promiseIdxLocal,
+  .localGet promiseIdxLocal,
+  .i64Const methodLen, .i64Const methodPtr,
+  .i64Const argsLen, .i64Const argsPtr,
+  .i64Const amountPtr, .i64Const gas,
+  .call NearHook.promiseBatchActionFunctionCall,
+  .localGet promiseIdxLocal, .call NearHook.promiseReturn
+]
 
 -- Static linear memory map for heap-free NEAR contracts:
 -- 0x0000..0x0FFF : Borsh input buffer
