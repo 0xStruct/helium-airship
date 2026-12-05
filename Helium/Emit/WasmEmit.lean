@@ -169,6 +169,11 @@ def emitWasm (m : WasmModule) : ByteArray :=
         ByteArray.mk #[0x00, 0x41] ++ encodeI32Bits seg.offset.toUInt32 ++ ByteArray.mk #[0x0B]
         ++ encodeNat seg.bytes.size ++ seg.bytes
       encodeSection 11 (encodeVec entries)
-  magicAndVersion ++ typeSec ++ importSec ++ funcSec ++ memSec ++ exportSec ++ codeSec ++ dataSec
+  let customSecBytes :=
+    m.customSecs.foldl (fun acc (name, payload) =>
+      let body := encodeName name ++ payload
+      acc ++ ByteArray.mk #[0x00] ++ encodeNat body.size ++ body
+    ) ByteArray.empty
+  magicAndVersion ++ typeSec ++ importSec ++ funcSec ++ memSec ++ exportSec ++ codeSec ++ dataSec ++ customSecBytes
 
 end Helium.Emit

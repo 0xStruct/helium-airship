@@ -388,6 +388,12 @@ def main (args : List String) : IO UInt32 := do
   IO.FS.writeBinFile s!"{outDir}/soroban_math.wasm" soroBytes
   IO.println s!"Emitted {outDir}/soroban_math.wasm ({soroBytes.size} bytes, Soroban Val-64 ABI)"
 
+  -- 11b. Full Stateful Stellar Soroban CircuitBreaker (with contractenvmetav0 + contractspecv0 XDR)
+  let soroCbMod := Helium.Target.Soroban.buildSorobanCircuitBreakerModule
+  let soroCbBytes := emitWasm soroCbMod
+  IO.FS.writeBinFile s!"{outDir}/soroban_circuit_breaker.wasm" soroCbBytes
+  IO.println s!"Emitted {outDir}/soroban_circuit_breaker.wasm ({soroCbBytes.size} bytes, Soroban stateful + XDR specs)"
+
   -- 12. Multi-WASM Target #4: CosmWasm (allocate/deallocate/interface_version_8 + math exports)
   let cwBase := pureFns.length
   let cwMod : WasmModule := {

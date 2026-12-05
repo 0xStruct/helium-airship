@@ -40,5 +40,7 @@ echo "==> Running Phase 3 CircuitBreaker adversarial trace..."
 "$RUNNER" build/circuit_breaker.wasm --check-only
 cargo test --manifest-path runner/Cargo.toml --release --test phase3_circuit_breaker -- --nocapture
 
-echo "==> Running Phase 8 Multi-WASM tests (Pure/Browser WASM + Stellar Soroban Val-64)..."
+echo "==> Running Phase 8-10 Multi-WASM & Stateful Bridge tests (Pure, NEAR, Soroban, CosmWasm)..."
 cargo test --manifest-path runner/Cargo.toml --release --test phase8_multi_wasm -- --nocapture
+cargo test --manifest-path runner/Cargo.toml --release --test phase9_near_bridge -- --nocapture
+cargo test --manifest-path runner/Cargo.toml --release --test phase10_soroban_full -- --nocapture

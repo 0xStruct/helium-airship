@@ -95,6 +95,7 @@ structure WasmModule where
   memoryPages : Nat := 1
   exports : List ExportDecl
   dataSegs : List DataSeg := []
+  customSecs : List (String × ByteArray) := []
   deriving Inhabited
 
 end Helium.IR
