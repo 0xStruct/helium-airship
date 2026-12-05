@@ -46,7 +46,7 @@
       <div class="sub" style="margin:4px 0 0">Zero-LLVM compiler targeting Arbitrum Stylus, NEAR Protocol, Stellar Soroban &amp; Browser WASM</div>
     </div>
     <div class="badges">
-      <span class="badge purple">92 Audited Theorems &middot; 0 sorry</span>
+      <span class="badge purple">94 Audited Theorems &middot; 0 sorry</span>
       <span id="wasm-status" class="badge">Loading helium_pure.wasm...</span>
     </div>
   </header>
@@ -218,7 +218,7 @@
     async function init() {
       renderTable(fallbackContracts);
       try {
-        const res = await fetch("../build/helium_pure.wasm");
+        const res = await fetch("./wasm/helium_pure.wasm");
         const bytes = await res.arrayBuffer();
         const { instance } = await WebAssembly.instantiate(bytes, {});
         wasm = instance.exports;
@@ -315,7 +315,7 @@
         "60fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6" +
         "7903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299"
       );
-      const r = await callStylusWasm("../build/p256_passkey.wasm", cd);
+      const r = await callStylusWasm("./wasm/p256_passkey.wasm", cd);
       document.getElementById("crypto-out").textContent =
         `[p256_passkey.wasm RIP-7212] status=${r.status} verified=${r.val === 1 ? "✅ VALID (1)" : "❌ INVALID (0)"} | ${r.dt} ms in browser WASM`;
     }
@@ -328,7 +328,7 @@
         "18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a" +
         "af82"
       );
-      const r = await callStylusWasm("../build/ed25519_precompile.wasm", cd);
+      const r = await callStylusWasm("./wasm/ed25519_precompile.wasm", cd);
       document.getElementById("crypto-out").textContent =
         `[ed25519_precompile.wasm RFC 8032 Test 3] status=${r.status} verified=${r.val === 1 ? "✅ VALID (1)" : "❌ INVALID (0)"} | ${r.dt} ms in browser WASM`;
     }
@@ -341,7 +341,7 @@
         "18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a" +
         "af83"
       );
-      const r = await callStylusWasm("../build/ed25519_precompile.wasm", cd);
+      const r = await callStylusWasm("./wasm/ed25519_precompile.wasm", cd);
       document.getElementById("crypto-out").textContent =
         `[ed25519_precompile.wasm Tamper Test] status=${r.status} verified=${r.val === 0 ? "✅ REJECTED (0)" : "❌ UNEXPECTED"} | ${r.dt} ms`;
     }
@@ -395,7 +395,7 @@
         const cd = new Uint8Array(4 + 160);
         cd.set([0x25, 0x60, 0x00, 0x04], 0);
         cd.set(msgHash, 4); cd.set(r, 36); cd.set(s, 68); cd.set(qx, 100); cd.set(qy, 132);
-        const res = await callStylusWasm("../build/p256_passkey.wasm", cd);
+        const res = await callStylusWasm("./wasm/p256_passkey.wasm", cd);
         out.textContent = `[LIVE WebAuthn Passkey -> p256_passkey.wasm] status=${res.status} verified=${res.val === 1 ? "✅ LIVE PASSKEY VERIFIED (1)" : "❌ FAILED"} | ${res.dt} ms`;
       } catch (e) {
         out.textContent = `WebAuthn cancelled or unavailable: ${e.message}`;
@@ -472,12 +472,12 @@
       const swapArgs = [minOut, actOut, deadline, now, feeBps, maxFee];
       const mpcArgs = [dst, allow, amt, maxTx, du, dl, paused];
       const [nSwap, sSwap, nMpc, sMpc, nNet, sNet] = await Promise.all([
-        callNearU64("../build/near_intent_policy.wasm", "verify_swap_intent", swapArgs),
-        callStylusU64("../build/stylus_intent_policy.wasm", "1e410001", swapArgs),
-        callNearU64("../build/near_intent_policy.wasm", "can_sign_mpc_tx", mpcArgs),
-        callStylusU64("../build/stylus_intent_policy.wasm", "1e410002", mpcArgs),
-        callNearU64("../build/near_intent_policy.wasm", "solver_net_payout", [actOut, feeBps]),
-        callStylusU64("../build/stylus_intent_policy.wasm", "1e410004", [actOut, feeBps])
+        callNearU64("./wasm/near_intent_policy.wasm", "verify_swap_intent", swapArgs),
+        callStylusU64("./wasm/stylus_intent_policy.wasm", "1e410001", swapArgs),
+        callNearU64("./wasm/near_intent_policy.wasm", "can_sign_mpc_tx", mpcArgs),
+        callStylusU64("./wasm/stylus_intent_policy.wasm", "1e410002", mpcArgs),
+        callNearU64("./wasm/near_intent_policy.wasm", "solver_net_payout", [actOut, feeBps]),
+        callStylusU64("./wasm/stylus_intent_policy.wasm", "1e410004", [actOut, feeBps])
       ]);
       const parity = (nSwap === sSwap && nMpc === sMpc && nNet === sNet);
       document.getElementById("intent-out").textContent =

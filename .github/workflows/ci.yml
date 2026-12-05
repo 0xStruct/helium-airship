@@ -24,7 +24,7 @@ jobs:
           lake build Helium Contracts
           lake env lean --run Main.lean build
 
-      - name: Zero-sorry & standard-axiom audit (69 theorems)
+      - name: Zero-sorry & standard-axiom audit (94 theorems)
         run: lake env lean --run scripts/check_axioms.lean
 
       - name: Verify Soroban host ABI against canonical env.json

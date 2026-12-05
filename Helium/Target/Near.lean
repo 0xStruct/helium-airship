@@ -308,16 +308,18 @@ def buildNearCircuitBreakerModule : WasmModule :=
     Tracks `admin`, `allowed_chain_id`, `max_tx_amount`, `daily_limit`, `daily_used`, `paused`,
     and `signer_account_id` in NEAR storage, and ONLY dispatches a `promise_batch_action_function_call`
     to `<signer_account_id>.sign(payload)` when the Lean-verified `canSignMpcTx` policy returns `1`. -/
-def buildNearMpcGuardModule (pureFns : List FuncDef) (canSignIdx : Nat) : WasmModule :=
+def buildNearMpcGuardModule (pureFns : List FuncDef) (canSignIdx canSignDomainIdx : Nat) : WasmModule :=
   -- Storage slots:
   -- 0: admin (32B keccak256 of predecessor_account_id)
-  -- 1: allowed_chain_id (u64)
+  -- 1: allowed_chain_id (u64, ECDSA domain 0)
   -- 2: max_tx_amount (u64)
   -- 3: daily_limit (u64)
   -- 4: daily_used (u64)
   -- 5: paused (u64)
   -- 6: signer_account_id (UTF-8 bytes, e.g. "v1.signer-prod.testnet")
   -- 7: window_start_sec (u64, auto-rolls every 86400s via block_timestamp / 1e9)
+  -- 8: allowed_eddsa_chain_id (u64, EdDSA domain 1, e.g. Solana/Stellar)
+  -- 9: allowed_domain_mask (u64, bit 0 = ECDSA, bit 1 = EdDSA; 0 unset defaults to 1 = ECDSA)
   -- 32B key keccak256(payload_json) -> 1u64 (replay guard)
 
   let configurePolicyFn : FuncDef := {
@@ -382,6 +384,92 @@ def buildNearMpcGuardModule (pureFns : List FuncDef) (canSignIdx : Nat) : WasmMo
     body := emitLoadSlotU64 4 0 ++ [
       .i32Const 0x1000, .localGet 0, .i64Store 3 0,
       .i64Const 8, .i64Const 0x1000, .call NearHook.valueReturn
+    ]
+  }
+
+  -- configure_domains(allowed_eddsa_chain_id: u64, allowed_domain_mask: u64)
+  let configureDomainsFn : FuncDef := {
+    name := "configure_domains"
+    sig := { params := [], results := [] }
+    locals := [.i64, .i64, .i64]
+    body := List.flatten [
+      emitRequireAdmin false 0,
+      [ .i64Const 0, .call NearHook.input,
+        .i64Const 0, .call NearHook.registerLen, .localSet 1,
+        .localGet 1, .i64Const 16, .i64LtU, .ifElse .empty emitNearPanic [],
+        .i64Const 0, .i64Const 0x0000, .call NearHook.readRegister,
+        .i32Const 0x0000, .i64Load 3 0, .localSet 2 ],
+      emitStoreSlotU64 8 2,
+      [ .i32Const 0x0000, .i64Load 3 8, .localSet 2 ],
+      emitStoreSlotU64 9 2,
+      [ .i32Const 0x1000, .i64Const 1, .i64Store 3 0,
+        .i64Const 8, .i64Const 0x1000, .call NearHook.valueReturn ]
+    ]
+  }
+
+  -- request_mpc_domain_signature(dst_chain_id: u64, domain_id: u64, amount: u64, payload_json: [u8; ...])
+  let requestMpcDomainFn : FuncDef := {
+    name := "request_mpc_domain_signature"
+    sig := { params := [], results := [] }
+    locals := List.replicate 17 .i64
+    -- 0=inputLen, 1=dstChainId, 2=domainId, 3=amount, 4=allowedEcdsa, 5=allowedEddsa,
+    -- 6=domainMask, 7=maxTxAmount, 8=dailyLimit, 9=dailyUsed, 10=paused, 11=allowed,
+    -- 12=signerLen, 13=promiseId, 14=newDaily, 15=nowSec, 16=windowStart
+    body := List.flatten [
+      [ .i64Const 0, .call NearHook.input,
+        .i64Const 0, .call NearHook.registerLen, .localSet 0,
+        .localGet 0, .i64Const 25, .i64LtU, .ifElse .empty emitNearPanic [],
+        .i64Const 0, .i64Const 0x0000, .call NearHook.readRegister,
+        .i32Const 0x0000, .i64Load 3 0, .localSet 1,
+        .i32Const 0x0000, .i64Load 3 8, .localSet 2,
+        .i32Const 0x0000, .i64Load 3 16, .localSet 3,
+        -- Replay protection: keccak256(payload_json)
+        .localGet 0, .i64Const 24, .i64Sub, .i64Const 0x0018, .i64Const 3, .call NearHook.keccak256,
+        .i64Const 3, .i64Const 0x2000, .call NearHook.readRegister,
+        .i64Const 32, .i64Const 0x2000, .call NearHook.storageHasKey,
+        .i64Const 1, .i64Eq, .ifElse .empty emitNearPanic [] ],
+      emitLoadSlotU64 1 4,
+      emitLoadSlotU64 8 5,
+      emitLoadSlotU64 9 6,
+      [ .localGet 6, .i64Eqz, .ifElse .empty [.i64Const 1, .localSet 6] [] ],
+      emitLoadSlotU64 2 7,
+      emitLoadSlotU64 3 8,
+      emitLoadSlotU64 4 9,
+      emitLoadSlotU64 5 10,
+      emitLoadSlotU64 7 16,
+      [ .call NearHook.blockTimestamp, .i64Const 1000000000, .i64DivU, .localSet 15,
+        .localGet 16, .i64Eqz,
+        .ifElse .empty (emitStoreSlotU64 7 15) [
+          .localGet 15, .localGet 16, .i64Const 86400, .i64Add, .i64GeU,
+          .ifElse .empty ([.i64Const 0, .localSet 9] ++ emitStoreSlotU64 7 15) []
+        ],
+        -- Call Lean-verified canSignMpcDomainTx
+        .localGet 1, .localGet 4, .localGet 5, .localGet 2, .localGet 6,
+        .localGet 3, .localGet 7, .localGet 9, .localGet 8, .localGet 10,
+        .call canSignDomainIdx, .localSet 11,
+        .localGet 11, .i64Eqz, .ifElse .empty emitNearPanic [],
+        -- Approved: record payload hash & update daily_used
+        .i64Const 3, .i64Const 0x2000, .call NearHook.readRegister,
+        .i32Const 0x2100, .i64Const 1, .i64Store 3 0,
+        .i64Const 32, .i64Const 0x2000, .i64Const 8, .i64Const 0x2100, .i64Const 2,
+        .call NearHook.storageWrite, .drop,
+        .localGet 9, .localGet 3, .i64Add, .localSet 14 ],
+      emitStoreSlotU64 4 14,
+      [ .i32Const 0x2000, .i64Const 6, .i64Store 3 0,
+        .i64Const 8, .i64Const 0x2000, .i64Const 1, .call NearHook.storageRead,
+        .i64Eqz, .ifElse .empty emitNearPanic [],
+        .i64Const 1, .call NearHook.registerLen, .localSet 12,
+        .i64Const 1, .i64Const 0x2420, .call NearHook.readRegister,
+        .i32Const 0x2400, .i32Const 0x6e676973, .i32Store 2 0,
+        .i32Const 0x2410, .i64Const 1, .i64Store 3 0,
+        .i32Const 0x2418, .i64Const 0, .i64Store 3 0,
+        .localGet 12, .i64Const 0x2420, .call NearHook.promiseBatchCreate, .localSet 13,
+        .localGet 13,
+        .i64Const 4, .i64Const 0x2400,
+        .localGet 0, .i64Const 24, .i64Sub, .i64Const 0x0018,
+        .i64Const 0x2410, .i64Const 150000000000000,
+        .call NearHook.promiseBatchActionFunctionCall,
+        .localGet 13, .call NearHook.promiseReturn ]
     ]
   }
 
@@ -455,7 +543,8 @@ def buildNearMpcGuardModule (pureFns : List FuncDef) (canSignIdx : Nat) : WasmMo
   }
 
   let wrapBase := nearCpiImports.length + pureFns.length
-  let wrappers := [configurePolicyFn, setPausedFn, resetDailyFn, getDailyUsedFn, requestMpcFn]
+  let wrappers := [configurePolicyFn, setPausedFn, resetDailyFn, getDailyUsedFn, requestMpcFn,
+                  configureDomainsFn, requestMpcDomainFn]
   { imports := nearCpiImports
     funcs := pureFns ++ wrappers
     memoryPages := 1
@@ -465,6 +554,8 @@ def buildNearMpcGuardModule (pureFns : List FuncDef) (canSignIdx : Nat) : WasmMo
       { name := "reset_daily_used", desc := .func (wrapBase + 2) },
       { name := "get_daily_used", desc := .func (wrapBase + 3) },
       { name := "request_mpc_signature", desc := .func (wrapBase + 4) },
+      { name := "configure_domains", desc := .func (wrapBase + 5) },
+      { name := "request_mpc_domain_signature", desc := .func (wrapBase + 6) },
       { name := "memory", desc := .memory 0 }
     ] }
 

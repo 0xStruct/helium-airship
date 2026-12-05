@@ -396,5 +396,29 @@ fn test_near_mpc_guard_v1_signer_cpi() -> Result<()> {
     assert_eq!(host.promises.len(), 4);
     call_mpc_guard(&mut host, "any.testnet", "get_daily_used", vec![])?;
     assert_eq!(u64::from_le_bytes(host.ret[0..8].try_into().unwrap()), 100);
+
+    // 9. Multi-domain ECDSA (domain=0) & EdDSA (domain=1, e.g. Solana/Stellar chain 501)
+    let mut dom_cfg = Vec::new();
+    dom_cfg.extend_from_slice(&501u64.to_le_bytes()); // allowed_eddsa_chain_id = 501
+    dom_cfg.extend_from_slice(&3u64.to_le_bytes());   // mask = 0b11 (ECDSA + EdDSA enabled)
+    call_mpc_guard(&mut host, "owner.testnet", "configure_domains", dom_cfg)?;
+
+    let eddsa_payload = r#"{"request":{"payload":[99,98,97],"path":"sol-vault","domain_id":1}}"#;
+    let mut req_eddsa = Vec::new();
+    req_eddsa.extend_from_slice(&501u64.to_le_bytes()); // dstChainId = 501
+    req_eddsa.extend_from_slice(&1u64.to_le_bytes());   // domainId = 1 (Ed25519)
+    req_eddsa.extend_from_slice(&200u64.to_le_bytes()); // amount = 200
+    req_eddsa.extend_from_slice(eddsa_payload.as_bytes());
+    call_mpc_guard(&mut host, "solver.testnet", "request_mpc_domain_signature", req_eddsa)?;
+    assert_eq!(host.promises.len(), 5);
+    assert_eq!(host.promises[4].args, eddsa_payload);
+
+    // 9b. Cross-domain chain confusion MUST reject (Arbitrum 42161 requested on EdDSA domain 1)
+    let mut req_cross = Vec::new();
+    req_cross.extend_from_slice(&42161u64.to_le_bytes());
+    req_cross.extend_from_slice(&1u64.to_le_bytes());
+    req_cross.extend_from_slice(&50u64.to_le_bytes());
+    req_cross.extend_from_slice(b"{}");
+    assert!(call_mpc_guard(&mut host, "solver.testnet", "request_mpc_domain_signature", req_cross).is_err());
     Ok(())
 }

@@ -1,6 +1,6 @@
 # Helium Airship — Live Testnet Deployments
 
-All binaries below were compiled directly from Lean 4 by **Helium Airship** (zero LLVM, zero `sorry`, 92 audited theorems) and verified on public testnets.
+All binaries below were compiled directly from Lean 4 by **Helium Airship** (zero LLVM, zero `sorry`, 94 audited theorems) and verified on public testnets.
 
 ---
 
@@ -20,16 +20,15 @@ All binaries below were compiled directly from Lean 4 by **Helium Airship** (zer
 | **Code Hash** | `GFipLbKtMt3qQePYeG7m9SWSHdMvA9jGo5vY86SB9KFN` |
 | **Deploy TX** | [`EiTvELFJ7Wa4KwBq6GCwHt8GpukmErsVoWazR5frarAh`](https://explorer.testnet.near.org/transactions/EiTvELFJ7Wa4KwBq6GCwHt8GpukmErsVoWazR5frarAh) (`0.713 Tgas` / `0.0000712 NEAR`) |
 
-### 1c. NEAR Testnet — Stateful Chain Signatures `v1.signer` MPC Guard (`near_mpc_guard.wasm` — 2,305 B)
+### 1c. NEAR Testnet — Stateful Chain Signatures `v1.signer` MPC Guard (`near_mpc_guard.wasm` — 3,831 B, ECDSA + EdDSA)
 
 | Field | Value |
 | :--- | :--- |
 | **Account / Contract** | `mpc.helium-airship-01.testnet` |
-| **Code Hash (v2: 24h auto-roll + replay guard)** | `2TUqadYQzuiRAtgXqE7Kc6taN79e6hRE8cKrfCLTsEvd` |
-| **Deploy TX (v2)** | [`Bx9ZM9KYdjHzTXjota9X2JAfS6vzDm2GXVTwbNSyq6hK`](https://explorer.testnet.near.org/transactions/Bx9ZM9KYdjHzTXjota9X2JAfS6vzDm2GXVTwbNSyq6hK) (`0.751 Tgas` / `0.0000750 NEAR`) |
-| **Live `configure_policy` TX** | [`GZwhT3t5pW2iNuH4tTkxUJS8qWBVGomosmCMJ1bdwsaR`](https://explorer.testnet.near.org/transactions/GZwhT3t5pW2iNuH4tTkxUJS8qWBVGomosmCMJ1bdwsaR) (`2.0 Tgas`, `allowedChainId=42161`, `maxTx=1000`, `dailyLimit=5000`, `signer=v1.signer-prod.testnet`) |
-| **Live `v1.signer-prod.testnet` MPC Threshold Signature TX** | [`sSKXaa8a1wDTVDz3XGTHarZvEFagpZzLTNppt7UJYTs`](https://explorer.testnet.near.org/transactions/sSKXaa8a1wDTVDz3XGTHarZvEFagpZzLTNppt7UJYTs) (`11.4 Tgas` / `0.00109 NEAR`) |
-| **Derived Arbitrum EVM Address (`path="arb-vault"`)** | `0xa9761734c0437bc2161ecfe518d99fd2feb19c62` (ECDSA equation `s^-1*(z*G + r*Q).x == r` verified `True`) |
+| **Configure Domains TX (ECDSA + EdDSA)** | [`9wCGGizzZgkSTeTR6rekthyLNmDC94fqABi2J1FD6mgS`](https://explorer.testnet.near.org/transactions/9wCGGizzZgkSTeTR6rekthyLNmDC94fqABi2J1FD6mgS) (`1.6 Tgas`, `eddsaChain=501`, `mask=3`) |
+| **Live `v1.signer-prod.testnet` MPC Threshold Signature TX** | [`2whnAChJ5JbngA6KHa5fcYntyaSJhKYBT1UCmNyMpKo2`](https://explorer.testnet.near.org/transactions/2whnAChJ5JbngA6KHa5fcYntyaSJhKYBT1UCmNyMpKo2) (`11.3 Tgas` / `0.00108 NEAR`) |
+| **Derived Arbitrum EVM Address (`path="arb-vault"`)** | `0xa9761734c0437bc2161ecfe518d99fd2feb19c62` |
+| **Live Cross-Chain Arbitrum Sepolia TX (Signed by NEAR MPC)** | [`0x26b77c8d71955a8878bd7c6111899346aa7a7d53e790ab58db9f27c00adc89b6`](https://sepolia.arbiscan.io/tx/0x26b77c8d71955a8878bd7c6111899346aa7a7d53e790ab58db9f27c00adc89b6) (`status: 0x1`, `from: 0xa976...9c62`, `gasUsed: 38,312`) |
 
 ---
 

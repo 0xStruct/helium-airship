@@ -36,6 +36,24 @@ def canSignMpcTx (dstChainId allowedChainId amount maxTxAmount dailyUsed dailyLi
     else if newDaily <= dailyLimit then 1
     else 0
 
+/-- Multi-domain MPC signing policy guardrail for BOTH ECDSA (`domainId = 0`, Arbitrum/EVM/BTC)
+    and EdDSA (`domainId = 1`, Solana/Stellar). Enforces `allowedDomainMask` bitmask and
+    per-domain chain isolation (`allowedEcdsaChain` vs `allowedEddsaChain`). -/
+def canSignMpcDomainTx
+    (dstChainId allowedEcdsaChain allowedEddsaChain domainId allowedDomainMask amount maxTxAmount dailyUsed dailyLimit paused : UInt64) : UInt64 :=
+  if paused != 0 then 0
+  else if 1 < domainId then 0
+  else if (allowedDomainMask &&& (1 <<< domainId)) == 0 then 0
+  else
+    let expectedChain := if domainId == 0 then allowedEcdsaChain else allowedEddsaChain
+    if dstChainId != expectedChain then 0
+    else if maxTxAmount < amount then 0
+    else
+      let newDaily := dailyUsed + amount
+      if newDaily < dailyUsed then 0
+      else if newDaily <= dailyLimit then 1
+      else 0
+
 /-- Solver fee amount `floor(actualOut * feeBps / 10000)` (clamped if `feeBps > 10000`). -/
 def solverFeeAmount (actualOut feeBps : UInt64) : UInt64 :=
   if 10000 < feeBps then actualOut
@@ -92,6 +110,16 @@ theorem effectiveDailyUsed_active_eq (du ws now w : UInt64)
     (hNoWrap : ¬ (ws + w < ws)) (hActive : ¬ (ws + w <= now)) :
     effectiveDailyUsed du ws now w = du := by
   simp [effectiveDailyUsed, hNoWrap, hActive]
+
+theorem canSignMpcDomainTx_invalid_domain_zero
+    (d ec ed dom mask amt maxA du dl p : UInt64) (hDom : 1 < dom) :
+    canSignMpcDomainTx d ec ed dom mask amt maxA du dl p = 0 := by
+  simp [canSignMpcDomainTx, hDom]
+
+theorem canSignMpcDomainTx_domain_disabled_zero
+    (d ec ed dom mask amt maxA du dl p : UInt64) (hOff : (mask &&& (1 <<< dom)) == 0) :
+    canSignMpcDomainTx d ec ed dom mask amt maxA du dl p = 0 := by
+  simp [canSignMpcDomainTx, hOff]
 
 def abiMethods : List AbiMethod := [
   { name := "verifySwapIntent", selector := 0x1e410001,

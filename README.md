@@ -10,7 +10,7 @@ Write your protocol math, risk engine, bridge guardrail, or cryptographic precom
 - **CosmWasm v8** (`allocate`/`deallocate`/`interface_version_8`)
 - **Pure / Browser WASM** (`helium_pure.wasm`, 0 imports + TypeScript `.d.ts` for bit-exact frontend ↔ on-chain parity)
 
-> **Formal Verification Audit:** **92 kernel-checked Lean 4 theorems · 0 `sorry` · 0 custom axioms** (verified via `scripts/check_axioms.lean`).
+> **Formal Verification Audit:** **94 kernel-checked Lean 4 theorems · 0 `sorry` · 0 custom axioms** (verified via `scripts/check_axioms.lean`).
 
 ---
 
