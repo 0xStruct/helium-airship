@@ -425,6 +425,12 @@ def main (args : List String) : IO UInt32 := do
   IO.FS.writeBinFile s!"{outDir}/cosmwasm_math.wasm" cwBytes
   IO.println s!"Emitted {outDir}/cosmwasm_math.wasm ({cwBytes.size} bytes, CosmWasm v8 ABI)"
 
+  -- 12b. Full Stateful CosmWasm v8 CircuitBreaker (4th WASM chain Twin Guardrail)
+  let cwCbMod := Helium.Target.CosmWasm.buildCosmWasmCircuitBreakerModule
+  let cwCbBytes := emitWasm cwCbMod
+  IO.FS.writeBinFile s!"{outDir}/cosmwasm_circuit_breaker.wasm" cwCbBytes
+  IO.println s!"Emitted {outDir}/cosmwasm_circuit_breaker.wasm ({cwCbBytes.size} bytes, CosmWasm v8 stateful CircuitBreaker)"
+
   -- 13. Multi-WASM Target #5: NEAR Protocol (env register + Borsh LE ABI)
   let nearImpLen := Helium.Target.Near.nearImports.length
   let (nearPureFns, nearTbl) ← match ← compileModuleDefs env [
