@@ -240,3 +240,47 @@ fn fuzz_clmm_math_2000_cases() {
     }
     println!("ClmmMath: {} calls passed, avg fuel/call = {}", cases * 4, total_fuel / (cases * 4));
 }
+
+#[test]
+fn fuzz_poseidon_500_cases() {
+    let wasm_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../build/poseidon.wasm");
+    let mut config = Config::new();
+    config.consume_fuel(true);
+    let engine = Engine::new(&config).unwrap();
+    let module = Module::from_file(&engine, &wasm_path).unwrap();
+    let linker = setup_linker(&engine);
+
+    const P: u128 = 0xFFFF_FFFF_0000_0001;
+    let add_m = |a: u128, b: u128| -> u128 { (a + b) % P };
+    let mul_m = |a: u128, b: u128| -> u128 { (a * b) % P };
+    let sbox = |x: u128| -> u128 {
+        let x2 = mul_m(x, x);
+        let x4 = mul_m(x2, x2);
+        mul_m(x4, x)
+    };
+
+    let mut rng = Rng(0x505E_1D04_CAFE_BABE);
+    let mut total_fuel = 0u64;
+    let cases = 500u64;
+    let rc: u128 = 0x9e3779b97f4a7c15;
+
+    for i in 0..cases {
+        let left = rng.next();
+        let right = rng.next();
+        let (got, fuel) = call_wasm(&engine, &module, &linker, 0x5c3d2a11, &[left, right]);
+
+        let (mut s0, mut s1, mut s2) = ((left as u128) % P, (right as u128) % P, 1u128);
+        for _ in 0..8 {
+            let a0 = sbox(add_m(s0, rc));
+            let a1 = sbox(add_m(s1, rc + 1));
+            let a2 = sbox(add_m(s2, rc + 2));
+            let sum = add_m(a0, add_m(a1, a2));
+            s0 = add_m(a0, sum);
+            s1 = add_m(a1, sum);
+            s2 = add_m(a2, sum);
+        }
+        assert_eq!(got, s0 as u64, "Poseidon mismatch at case {}", i);
+        total_fuel += fuel;
+    }
+    println!("Poseidon: {} calls passed, avg fuel/call = {}", cases, total_fuel / cases);
+}

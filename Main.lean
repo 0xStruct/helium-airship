@@ -130,7 +130,8 @@ def main (args : List String) : IO UInt32 := do
     { module := `MathCoprocessor.UInt256Math },
     { module := `CircuitBreaker.State },
     { module := `CircuitBreaker.WasmBuilder },
-    { module := `CircuitBreaker.LcnfBreaker }
+    { module := `CircuitBreaker.LcnfBreaker },
+    { module := `Crypto.Poseidon }
   ] {}
 
   let baseIdx := standardImports.length
@@ -286,5 +287,30 @@ def main (args : List String) : IO UInt32 := do
     { name := "user_entrypoint", sig := { params := [.i32], results := [.i32] }, locals := [.i32], body := body }
   emitContractModule outDir "circuit_breaker_lcnf.wasm" "ICircuitBreaker" "ICircuitBreaker.sol"
     standardImports (cbFns ++ [cbLcnfEntry]) (baseIdx + cbFns.length) Contracts.CircuitBreaker.abiMethods
+
+  -- 9. Poseidon DIY Precompile (Goldilocks F_p, t=3, x^5 S-box)
+  let posDeps := [
+    ``Helium.Math.mul64Hi,
+    ``Helium.Math.mul64Lo,
+    ``Helium.Math.div128Step,
+    ``Helium.Math.div128By64,
+    ``Contracts.Crypto.Poseidon.canon,
+    ``Contracts.Crypto.Poseidon.addMod,
+    ``Contracts.Crypto.Poseidon.mulMod,
+    ``Contracts.Crypto.Poseidon.sbox5,
+    ``Contracts.Crypto.Poseidon.mds0,
+    ``Contracts.Crypto.Poseidon.mds1,
+    ``Contracts.Crypto.Poseidon.mds2,
+    ``Contracts.Crypto.Poseidon.poseidonPerm,
+    ``Contracts.Crypto.Poseidon.poseidonHash2
+  ]
+  let (posFns, posTbl) ← match ← compileModuleDefs env posDeps baseIdx with
+    | .ok r => pure r
+    | .error e => IO.eprintln s!"Poseidon compile error: {e}"; return 1
+  let posEntry := buildStatelessDispatcher [
+    (0x5c3d2a11, 2, posTbl.get! ``Contracts.Crypto.Poseidon.poseidonHash2)
+  ]
+  emitContractModule outDir "poseidon.wasm" "IVerifiedPoseidon" "IVerifiedPoseidon.sol"
+    standardImports (posFns ++ [posEntry]) (baseIdx + posFns.length) Contracts.Crypto.Poseidon.abiMethods
 
   return 0
