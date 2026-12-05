@@ -59,7 +59,7 @@ Full deployment manifest, gas costs, and explorer links are in [DEPLOYMENTS.md](
 - **NEAR Testnet (3 contracts + live MPC threshold signature):**
   - `helium-airship-01.testnet` (`near_circuit_breaker.wasm` — `0.774 Tgas` deploy, `1.9 Tgas` `set_limits`)
   - `intent.helium-airship-01.testnet` (`near_intent_policy.wasm` — `1,770 B`, `0.713 Tgas` deploy, live RPC verified)
-  - `mpc.helium-airship-01.testnet` (`near_mpc_guard.wasm` — `2,305 B`, `0.751 Tgas` deploy, live **`v1.signer-prod.testnet`** threshold ECDSA signature TX [`Ax2Y2k1gJ23Y2DiyK2oru3Ggat5Gucri3QpUL83jt2uM`](https://explorer.testnet.near.org/transactions/Ax2Y2k1gJ23Y2DiyK2oru3Ggat5Gucri3QpUL83jt2uM) verified against derived Arbitrum EVM address `0x05b9e8cf899375a3091d217414dfeb776fb78e9a`)
+  - `mpc.helium-airship-01.testnet` (`near_mpc_guard.wasm` — `2,305 B`, `0.751 Tgas` deploy, live **`v1.signer-prod.testnet`** threshold ECDSA signature TX [`sSKXaa8a1wDTVDz3XGTHarZvEFagpZzLTNppt7UJYTs`](https://explorer.testnet.near.org/transactions/sSKXaa8a1wDTVDz3XGTHarZvEFagpZzLTNppt7UJYTs) verified against derived Arbitrum EVM address `0xa9761734c0437bc2161ecfe518d99fd2feb19c62`)
 - **Stellar Soroban Testnet (2 contracts):**
   - `CCCZTSFRBWTYKUHGLGH2V4FC5PCUPMZTCF6IAQ6R4OWHPXRS6QRYYWE5` (`soroban_circuit_breaker.wasm` — live `global_supply() → 0`)
   - `CDI7CY6JTFXW7YQTQR6W2KDMNTLNZH45NCSFRKNBWE27US7W4NLBK73S` (`soroban_math.wasm` — live `get_amount_out(1000, 100000, 100000, 30) → 987`)

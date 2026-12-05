@@ -10,9 +10,7 @@ All binaries below were compiled directly from Lean 4 by **Helium Airship** (zer
 | :--- | :--- |
 | **Account / Contract** | `helium-airship-01.testnet` |
 | **Code Hash** | `137nz1uAEXjKa73MM9ub2qxasYDAgAiBVCDoJbTLL2Cu` |
-| **Deploy TX** | [`BtMtP2BjLeSkH48cB6VKoa6yftvYUeKg5zMfV2QYi97g`](https://explorer.testnet.near.org/transactions/BtMtP2BjLeSkH48cB6VKoa6yftvYUeKg5zMfV2QYi97g) (`0.774 Tgas` / `0.0000774 NEAR`) |
-| **Live Read Test** | `global_supply()` → `0` |
-| **Live Stateful TX (`set_limits`)** | [`2zVgFvLmC3LEum1ekZPWiGApTmikEycyPCgUZgVnHyvT`](https://explorer.testnet.near.org/transactions/2zVgFvLmC3LEum1ekZPWiGApTmikEycyPCgUZgVnHyvT) (`1.9 Tgas` / `0.0001815 NEAR`) |
+| **Deploy TX** | [`6ieXEf55Bj4Z9ziGGzox1Xdq5B2fMpFG8hxhrVWKE96z`](https://explorer.testnet.near.org/transactions/6ieXEf55Bj4Z9ziGGzox1Xdq5B2fMpFG8hxhrVWKE96z) (`0.774 Tgas` / `0.0000774 NEAR`) |
 
 ### 1b. NEAR Testnet — NEAR Intents Policy (`near_intent_policy.wasm` — 1,770 B)
 
@@ -20,8 +18,7 @@ All binaries below were compiled directly from Lean 4 by **Helium Airship** (zer
 | :--- | :--- |
 | **Account / Contract** | `intent.helium-airship-01.testnet` |
 | **Code Hash** | `GFipLbKtMt3qQePYeG7m9SWSHdMvA9jGo5vY86SB9KFN` |
-| **Deploy TX** | [`D7c791K9Z7p5E6mXNRFD7A9zAD7YFcyQA3H1uA2e7U83`](https://explorer.testnet.near.org/transactions/D7c791K9Z7p5E6mXNRFD7A9zAD7YFcyQA3H1uA2e7U83) (`0.713 Tgas` / `0.0000712 NEAR`) |
-| **Live Read Tests** | `verify_swap_intent(valid) → 1`, `verify_swap_intent(slip) → 0`, `can_sign_mpc_tx(valid) → 1`, `can_sign_mpc_tx(paused) → 0`, `solver_fee_amount(100000, 30) → 300`, `solver_net_payout(100000, 30) → 99700` |
+| **Deploy TX** | [`EiTvELFJ7Wa4KwBq6GCwHt8GpukmErsVoWazR5frarAh`](https://explorer.testnet.near.org/transactions/EiTvELFJ7Wa4KwBq6GCwHt8GpukmErsVoWazR5frarAh) (`0.713 Tgas` / `0.0000712 NEAR`) |
 
 ### 1c. NEAR Testnet — Stateful Chain Signatures `v1.signer` MPC Guard (`near_mpc_guard.wasm` — 2,305 B)
 
@@ -29,10 +26,10 @@ All binaries below were compiled directly from Lean 4 by **Helium Airship** (zer
 | :--- | :--- |
 | **Account / Contract** | `mpc.helium-airship-01.testnet` |
 | **Code Hash (v2: 24h auto-roll + replay guard)** | `2TUqadYQzuiRAtgXqE7Kc6taN79e6hRE8cKrfCLTsEvd` |
-| **Deploy TX (v2)** | [`6T4oedVZ32BUUVrSJEcnHzy8ZSzxR6PRXUYgrk2bBtd8`](https://explorer.testnet.near.org/transactions/6T4oedVZ32BUUVrSJEcnHzy8ZSzxR6PRXUYgrk2bBtd8) (`0.751 Tgas` / `0.0000750 NEAR`) |
-| **Live `configure_policy` TX** | [`FSeT9z75j2uq5SpnrdsFpTpmecweto2CS2PzsF7Mebz4`](https://explorer.testnet.near.org/transactions/FSeT9z75j2uq5SpnrdsFpTpmecweto2CS2PzsF7Mebz4) (`1.9 Tgas`, `allowedChainId=42161`, `maxTx=1000`, `dailyLimit=5000`, `signer=v1.signer-prod.testnet`) |
-| **Live `v1.signer-prod.testnet` MPC Threshold Signature TX** | [`Ax2Y2k1gJ23Y2DiyK2oru3Ggat5Gucri3QpUL83jt2uM`](https://explorer.testnet.near.org/transactions/Ax2Y2k1gJ23Y2DiyK2oru3Ggat5Gucri3QpUL83jt2uM) (`11.4 Tgas` / `0.00109 NEAR`) |
-| **Derived Arbitrum EVM Address (`path="arb-vault"`)** | `0x05b9e8cf899375a3091d217414dfeb776fb78e9a` (ECDSA equation `s^-1*(z*G + r*Q).x == r` verified `True`) |
+| **Deploy TX (v2)** | [`Bx9ZM9KYdjHzTXjota9X2JAfS6vzDm2GXVTwbNSyq6hK`](https://explorer.testnet.near.org/transactions/Bx9ZM9KYdjHzTXjota9X2JAfS6vzDm2GXVTwbNSyq6hK) (`0.751 Tgas` / `0.0000750 NEAR`) |
+| **Live `configure_policy` TX** | [`GZwhT3t5pW2iNuH4tTkxUJS8qWBVGomosmCMJ1bdwsaR`](https://explorer.testnet.near.org/transactions/GZwhT3t5pW2iNuH4tTkxUJS8qWBVGomosmCMJ1bdwsaR) (`2.0 Tgas`, `allowedChainId=42161`, `maxTx=1000`, `dailyLimit=5000`, `signer=v1.signer-prod.testnet`) |
+| **Live `v1.signer-prod.testnet` MPC Threshold Signature TX** | [`sSKXaa8a1wDTVDz3XGTHarZvEFagpZzLTNppt7UJYTs`](https://explorer.testnet.near.org/transactions/sSKXaa8a1wDTVDz3XGTHarZvEFagpZzLTNppt7UJYTs) (`11.4 Tgas` / `0.00109 NEAR`) |
+| **Derived Arbitrum EVM Address (`path="arb-vault"`)** | `0xa9761734c0437bc2161ecfe518d99fd2feb19c62` (ECDSA equation `s^-1*(z*G + r*Q).x == r` verified `True`) |
 
 ---
 
