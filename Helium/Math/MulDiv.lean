@@ -35,9 +35,11 @@ def div128Step (rem q lo d : UInt64) (stepsLeft : Nat) : UInt64 :=
     else
       div128Step remShifted (q <<< 1) loNext d n
 
-/-- Exact `floor((hi * 2^64 + lo) / d)` for `d > 0` and `hi < d` (result fits in `UInt64`). -/
+/-- Exact `floor((hi * 2^64 + lo) / d)` for `d > 0` and `hi < d` (result fits in `UInt64`).
+    Uses a single hardware `i64.div_u` instruction when `hi == 0`. -/
 def div128By64 (hi lo d : UInt64) : UInt64 :=
-  div128Step hi 0 lo d 64
+  if hi == 0 then lo / d
+  else div128Step hi 0 lo d 64
 
 /-- Exact `floor((a * b) / d)` without intermediate 64-bit overflow. -/
 def mulDivDown (a b d : UInt64) : UInt64 :=
